@@ -22,8 +22,7 @@ function tutorial_pages()
     end
 end
 
-reference = Any["Categorical Blueprint" => "categorical.md",
-                "API Reference" => ["Problems, targets, zones and spatial matrices" => "api/problem.md",
+reference = Any["API Reference" => ["Problems, targets, zones and spatial matrices" => "api/problem.md",
                                     "Objectives, JuMP programmes and solutions" => "api/optimization.md",
                                     "Heuristics, irreplaceability, frontiers and composition" => "api/heuristics_evaluation.md",
                                     "Ecosystem interfaces, extensions and exceptions" => "api/extensions.md"]]

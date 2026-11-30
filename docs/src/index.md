@@ -3,7 +3,7 @@
 Systematic conservation planning and spatial reserve design in Julia 1.13: exact
 solver-agnostic `JuMP` mixed-integer linear programming, pure-Julia heuristics,
 probabilistic species-persistence coverage, multi-zone allocation, asymmetric river-network
-connectivity, scenario-uncertainty portfolios, irreplaceability, and Catlab-free open-region
+connectivity, scenario-uncertainty portfolios, irreplaceability, and open-region
 composition.
 
 ## Architecture and Design
@@ -14,12 +14,10 @@ composition.
   `HiGHS.Optimizer`) to [`solve_plan`](@ref), or run pure-Julia heuristics
   ([`solve_simulated_annealing`](@ref), [`zonation_ranking`](@ref), [`solve_greedy`](@ref),
   [`ferrier_irreplaceability`](@ref)) with zero external solver.
-- **Strictly Catlab-free (ADR 0009)**: zero dependency on `Catlab`, `GATlab`, or `ACSets`,
-  and zero export or definition of reserved categorical or regret identifiers. Open-region
-  gluing ([`OpenConservationRegion`](@ref), [`glue_regions`](@ref)) and tropical frontier
-  convolution ([`convolve_pareto_frontiers`](@ref)) live cleanly in the core; see the
-  [Categorical Blueprint](categorical.md) for the companion
-  `CategoricalConservationPlanning.jl` design.
+- **Regional composition and trade-off frontiers**: [`OpenConservationRegion`](@ref) and
+  [`glue_regions`](@ref) combine neighbouring jurisdictions with exact boundary-length
+  additivity, and [`convolve_pareto_frontiers`](@ref) computes exact pruned Minkowski-sum
+  combinations of regional budget–utility frontiers.
 - **Ecosystem weak-dependency extensions**:
   - `Graphs`: [`boundary_matrix_from_graph`](@ref), [`upstream_connectivity_matrix`](@ref),
     [`connected_reserve_components`](@ref), [`shortest_corridor_weights`](@ref).

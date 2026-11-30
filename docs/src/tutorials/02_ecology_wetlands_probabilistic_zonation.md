@@ -143,8 +143,9 @@ achieves species persistence probability
 
 $$P_j(x) = 1 - \prod_{i=1}^{N} (1 - p_{ij})^{x_i}.$$
 
-Requiring $P_j(x) \ge T_j = 0.90$ is equivalent via the monoid
-isomorphism $\phi(p) = -\log(1 - p)$ to the exact linear inequality
+Requiring $P_j(x) \ge T_j = 0.90$ is equivalent via the
+log-transformation $\phi(p) = -\log(1 - p)$ to the exact linear
+inequality
 
 $$\sum_{i=1}^{N} \bigl(-\log(1 - p_{ij})\bigr)\, x_i \;\ge\; -\log(1 - T_j) \approx 2.3026.$$
 

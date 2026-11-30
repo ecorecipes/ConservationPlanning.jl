@@ -1,5 +1,5 @@
-# Evaluation, irreplaceability, trade-off Pareto frontiers, open-region compositional
-# algebra (Catlab-free core, ADR 0009), and plan/feature summaries.
+# Evaluation, irreplaceability, trade-off Pareto frontiers, open-region spatial
+# composition, and plan/feature summaries.
 
 # ==============================================================================
 # Pure-Julia standard normal CDF (zero external dependency, ~1e-15 accuracy)
@@ -503,20 +503,20 @@ function pareto_frontier_blm(prob::ConservationProblem,
 end
 
 # ==============================================================================
-# 3. Open-Region Compositional Algebra (Catlab-free core, ADR 0009)
+# 3. Open-Region Spatial Composition
 # ==============================================================================
 
 """
     OpenConservationRegion(name::Symbol, problem::ConservationProblem, ports)
 
-A Catlab-free compositional conservation region: a [`ConservationProblem`](@ref) equipped
+A composable conservation region: a [`ConservationProblem`](@ref) equipped
 with named boundary-interface `ports::Dict{Symbol,Vector{Int}}` identifying planning units
 along borders shared with neighbouring jurisdictions or sub-watersheds.
 
-Two regions are composed along their shared boundary via [`glue_regions`](@ref), obeying
+Two regions are combined along their shared boundary via [`glue_regions`](@ref), obeying
 exact boundary-length additivity
 `B(x₁ ∪ x₂) = B₁(x₁) + B₂(x₂) - 2 ∑_{(i,k) ∈ shared} b_{ik} x_{1,i} x_{2,k}` and strict
-associativity. See `docs/src/categorical.md` for the structured-cospan blueprint.
+associativity.
 """
 struct OpenConservationRegion
     name::Symbol
@@ -753,8 +753,7 @@ budget-versus-performance Pareto frontiers `f1` and `f2`.
 Forms `{(c₁ + c₂, v₁ + v₂) : (c₁, v₁) ∈ f1, (c₂, v₂) ∈ f2, c₁ + c₂ ≤ max_budget}` and
 retains the exact non-dominated envelope. For additive costs and additive objectives
 (such as [`MaxUtilityObjective`](@ref) across disjoint regions with `BLM = 0`), the
-convolved regional frontier equals the global MILP Pareto frontier identically (matching
-`CategoricalDecisionAnalysis.pareto_sum`).
+convolved regional frontier equals the global MILP Pareto frontier identically.
 """
 function convolve_pareto_frontiers(p1::AbstractVector{<:Tuple{Real,Real}},
                                    p2::AbstractVector{<:Tuple{Real,Real}};

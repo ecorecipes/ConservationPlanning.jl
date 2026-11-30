@@ -1,4 +1,4 @@
-# Typed exceptions of ConservationPlanning.jl (ADR 0013).
+# Typed exceptions of ConservationPlanning.jl.
 # Library code never calls bare `error(...)`: domain errors raise a concrete subtype of
 # `ConservationPlanningError`, and invalid keyword/scalar arguments raise `ArgumentError`.
 
