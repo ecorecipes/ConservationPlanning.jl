@@ -1,0 +1,23 @@
+.DS_Store
+/Manifest.toml
+/Manifest-v*.toml
+docs/build/
+docs/Manifest.toml
+docs/Manifest-v*.toml
+vignettes/Manifest.toml
+vignettes/Manifest-v*.toml
+
+# Coverage and allocation output from `Pkg.test(coverage=true)` and `--track-allocation`.
+*.cov
+*.mem
+*.jl.*.cov
+
+# LaTeX intermediates. Rendered documents are deliberate, committed outputs and stay
+# tracked: vignettes/*/*.{html,md,pdf}, vignettes/*/*_files/ and docs/src/tutorials/**.
+# vignettes/_pandoc/header.tex is a hand-written preamble, not an intermediate.
+*.tex
+*.aux
+*.log
+*.out
+*.toc
+!vignettes/_pandoc/header.tex
