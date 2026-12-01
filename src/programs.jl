@@ -369,6 +369,112 @@ function _add_connectivity_terms!(model::JuMP.Model, prob::ConservationProblem, 
     return expr, v, (; conn_le1=c_le1, conn_le2=c_le2, conn_ge=c_ge)
 end
 
+function _boundary_scale_divisor(prob::ConservationProblem,
+                                 objective::AbstractConservationObjective)
+    if objective isa Union{MinShortfallObjective,MinLargestShortfallObjective,
+                           CVaRPortfolioObjective,RobustMinShortfallObjective} &&
+       objective.boundary_scale === :relative && prob.boundary_matrix !== nothing
+        return max(1.0, sum(prob.boundary_matrix) / 2.0)
+    end
+    return 1.0
+end
+
+function _effective_target_levels(prob::ConservationProblem)
+    if prob.zones === nothing && prob.targets isa ProbabilisticCoverageTarget
+        _, L = _effective_linear_system(prob, Matrix{Float64}(prob.representation))
+        return L
+    end
+    return resolve_targets(prob)
+end
+
+function _objective_characteristic_scale(prob::ConservationProblem,
+                                         objective::AbstractConservationObjective)
+    M = n_features(prob)
+    if objective isa MinSetObjective
+        if prob.zones === nothing
+            return sum(prob.costs)
+        end
+        N = n_units(prob)
+        Z = n_zones(prob)
+        total = 0.0
+        for i in 1:N
+            total += mean(@view prob.zones.costs[i, 1:Z])
+        end
+        return total
+    elseif objective isa MaxUtilityObjective
+        return dot(prob.feature_weights, feature_totals(prob))
+    elseif objective isa MaxCoverageObjective
+        mode = prob.targets === nothing ? :uncapped : objective.mode
+        if mode === :uncapped
+            return dot(prob.feature_weights, feature_totals(prob))
+        elseif mode === :features
+            return sum(prob.feature_weights)
+        else
+            return dot(prob.feature_weights, _effective_target_levels(prob))
+        end
+    elseif objective isa Union{MinShortfallObjective,CVaRPortfolioObjective,
+                               RobustMinShortfallObjective}
+        if objective.relative
+            return sum(prob.feature_weights)
+        end
+        lvls = prob.targets === nothing ? feature_totals(prob) :
+               _effective_target_levels(prob)
+        return dot(prob.feature_weights, lvls)
+    elseif objective isa MinLargestShortfallObjective
+        if objective.relative
+            return maximum(prob.feature_weights)
+        end
+        lvls = prob.targets === nothing ? feature_totals(prob) :
+               _effective_target_levels(prob)
+        max_w = 0.0
+        for j in 1:M
+            val = prob.feature_weights[j] * lvls[j]
+            val > max_w && (max_w = val)
+        end
+        return max_w
+    else
+        throw(PlanSpecificationError("unsupported objective type $(typeof(objective))"))
+    end
+end
+
+"""
+    calibrate_blm(prob::ConservationProblem,
+                  objective::AbstractConservationObjective;
+                  target_ratio::Real = 0.1) -> Float64
+
+Return a scale-appropriate Boundary Length Modifier (`BLM`) estimate so that the boundary
+penalty contributes approximately `target_ratio` (default `0.1`, i.e. 10%) of the primary
+objective scale for `prob` and `objective`.
+
+Specifically, computes `target_ratio * obj_scale / b_eff`, where `obj_scale` is the
+characteristic magnitude of `objective` (total landscape cost for [`MinSetObjective`](@ref),
+total weighted representation for [`MaxUtilityObjective`](@ref), `[0, ∑ w_j]` or `[0, max w_j]`
+for relative shortfall objectives, etc.) and `b_eff` is the effective landscape boundary
+scale (`max(1.0, sum(B) / 2)` for `:raw` boundary scaling, or `1.0` for `:relative`
+shortfall boundary scaling, adjusted by `maximum(zone_boundary)` for multi-zone problems).
+
+Throws [`PlanSpecificationError`](@ref) if `prob.boundary_matrix === nothing`, or
+`ArgumentError` if `target_ratio` is not finite and positive.
+"""
+function calibrate_blm(prob::ConservationProblem,
+                       objective::AbstractConservationObjective;
+                       target_ratio::Real=0.1)
+    tr = Float64(target_ratio)
+    (isfinite(tr) && tr > 0.0) ||
+        throw(ArgumentError("target_ratio must be finite and positive, got $target_ratio"))
+    prob.boundary_matrix === nothing &&
+        throw(PlanSpecificationError("calibrate_blm requires a boundary_matrix on prob"))
+    b_tot = max(1.0, sum(prob.boundary_matrix) / 2.0)
+    if prob.zones !== nothing
+        zmax = maximum(prob.zones.zone_boundary)
+        zmax > 0.0 && (b_tot *= zmax)
+    end
+    b_eff = b_tot / _boundary_scale_divisor(prob, objective)
+    obj_scale = _objective_characteristic_scale(prob, objective)
+    obj_scale = obj_scale > 0.0 ? obj_scale : 1.0
+    return tr * obj_scale / b_eff
+end
+
 function _shortfall_weight(w_j::Float64, T_j::Float64, relative::Bool)
     T_j <= 0.0 && return 0.0
     return relative ? w_j / T_j : w_j
@@ -418,7 +524,8 @@ function build_program(prob::ConservationProblem,
     con_dict = Dict{Symbol,Any}()
 
     if prob.zones === nothing
-        x = JuMP.@variable(model, [1:N], lower_bound=0.0, upper_bound=1.0, base_name="x")
+        x = JuMP.@variable(model, [1:N], lower_bound=0.0, upper_bound=1.0,
+                           base_name="x")
         if decision_type === :binary
             for i in 1:N
                 JuMP.set_binary(x[i])
@@ -478,9 +585,10 @@ function build_program(prob::ConservationProblem,
         end
     end
 
+    b_divisor = _boundary_scale_divisor(prob, objective)
     penalty_expr = JuMP.AffExpr(0.0)
     if prob.boundary_penalty > 0.0 && prob.boundary_matrix !== nothing
-        JuMP.add_to_expression!(penalty_expr, prob.boundary_penalty, b_expr)
+        JuMP.add_to_expression!(penalty_expr, prob.boundary_penalty / b_divisor, b_expr)
     end
     if prob.connectivity_penalty > 0.0 && prob.connectivity_matrix !== nothing
         JuMP.add_to_expression!(penalty_expr, prob.connectivity_penalty, c_expr)
@@ -883,7 +991,7 @@ function solve_plan(prog::ConservationProgram;
                                   "status :$st with primal status $primal"))
     end
     if st === :time_limit
-        @warn "solve_plan reached time_limit before proving optimality" objective=typeof(prog.objective)
+        @warn "solve_plan reached time_limit before proving optimality" objective = typeof(prog.objective)
     end
 
     prob = prog.problem
@@ -914,8 +1022,17 @@ function solve_plan(prog::ConservationProgram;
     obj_val = Float64(JuMP.objective_value(model))
     gap = _safe_mip_gap(model, prog.decision_type, st)
     method = prog.decision_type === :binary ? :milp : :lp
-    return _build_solution_from_selection(prob, x_sel, X_zone, obj_val, gap, st, elapsed,
-                                          method, prog.objective)
+    sol = _build_solution_from_selection(prob, x_sel, X_zone, obj_val, gap, st, elapsed,
+                                         method, prog.objective)
+    has_positive_budget = hasproperty(prog.objective, :budget) &&
+                          prog.objective.budget > 0.0
+    if sol.cost == 0.0 && prob.boundary_penalty > 0.0 && has_positive_budget
+        @warn "solve_plan selected an empty reserve (cost == 0.0) despite a positive " *
+              "budget; boundary_penalty ($(prob.boundary_penalty)) likely dominates the " *
+              "primary objective scale. Use `calibrate_blm(prob, objective)` or set " *
+              "`boundary_scale = :relative` on shortfall objectives." objective = typeof(prog.objective) boundary_penalty = prob.boundary_penalty budget = prog.objective.budget
+    end
+    return sol
 end
 
 function solve_plan(prob::ConservationProblem,

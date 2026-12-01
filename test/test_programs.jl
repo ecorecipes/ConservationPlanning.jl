@@ -147,6 +147,85 @@
     @test sol_cvar.cost <= 24.0 + 1e-7
     @test sol_rob.cost <= 24.0 + 1e-7
 
+    # 8. Relative boundary scaling, calibrate_blm, and empty-reserve collapse warning.
+    prob_sf_blm = with_boundary_penalty(prob, 0.5)
+    # With raw boundary scaling on a 3x3 grid (unit perimeter = 4), BLM = 0.5 adds >= 2.0
+    # per cell whereas total relative shortfall across 3 features is <= 3.0 -> empty reserve!
+    sol_collapse = @test_logs (:warn, r"empty reserve") solve_plan(prob_sf_blm,
+                                                                   MinShortfallObjective(40.0;
+                                                                                         relative=true,
+                                                                                         boundary_scale=:raw);
+                                                                   optimizer=HiGHS.Optimizer)
+    @test sol_collapse.cost == 0.0
+    @test all(==(0.0), sol_collapse.selected)
+
+    # With boundary_scale = :relative, the same textbook BLM = 0.5 avoids collapse!
+    obj_sf_rel = MinShortfallObjective(40.0; relative=true, boundary_scale=:relative)
+    sol_rel = solve_plan(prob_sf_blm, obj_sf_rel; optimizer=HiGHS.Optimizer)
+    @test sol_rel.cost > 0.0
+    @test sum(sol_rel.selected) >= 1.0
+    b_div = max(1.0, sum(B) / 2.0)
+    expected_rel_sf = sum(max(0.0, T[j] - sol_rel.feature_representation[j]) / T[j]
+                          for j in 1:3)
+    @test isapprox(sol_rel.objective_value,
+                   expected_rel_sf + (0.5 / b_div) * sol_rel.boundary_length; atol=1e-6)
+
+    # Also verify boundary_scale = :relative on MinLargestShortfall, CVaR, and RobustMinShortfall.
+    sol_lsf_rel = solve_plan(prob_sf_blm,
+                             MinLargestShortfallObjective(40.0; relative=true,
+                                                          boundary_scale=:relative);
+                             optimizer=HiGHS.Optimizer)
+    @test sol_lsf_rel.cost > 0.0
+
+    B2 = grid_boundary_matrix(2, 2)
+    p_sc_blm = with_boundary_penalty(ConservationProblem([10.0, 12.0, 10.0, 12.0], sc1;
+                                                         targets=AbsoluteTarget([1.0, 1.0]),
+                                                         boundary_matrix=B2,
+                                                         scenarios=[sc1, sc2, sc3],
+                                                         scenario_names=[:mild, :warm,
+                                                                         :extreme],
+                                                         scenario_weights=[0.5, 0.3, 0.2]),
+                                     0.5)
+    sol_cvar_rel = solve_plan(p_sc_blm,
+                              CVaRPortfolioObjective(24.0; alpha=0.2, lambda=0.7,
+                                                     boundary_scale=:relative);
+                              optimizer=HiGHS.Optimizer)
+    sol_rob_rel = solve_plan(p_sc_blm,
+                             RobustMinShortfallObjective(24.0; boundary_scale=:relative);
+                             optimizer=HiGHS.Optimizer)
+    @test sol_cvar_rel.cost > 0.0
+    @test sol_rob_rel.cost > 0.0
+    @test_throws ArgumentError MinShortfallObjective(40.0; boundary_scale=:invalid)
+    @test_throws ArgumentError MinLargestShortfallObjective(40.0; boundary_scale=:invalid)
+    @test_throws ArgumentError CVaRPortfolioObjective(24.0; boundary_scale=:invalid)
+    @test_throws ArgumentError RobustMinShortfallObjective(24.0; boundary_scale=:invalid)
+
+    # calibrate_blm returns finite positive scale-appropriate BLM across all objectives.
+    for obj_c in (MinSetObjective(),
+                  MaxCoverageObjective(40.0; mode=:capped),
+                  MaxCoverageObjective(40.0; mode=:features),
+                  MaxUtilityObjective(40.0),
+                  MinShortfallObjective(40.0; relative=true),
+                  MinShortfallObjective(40.0; relative=false),
+                  MinShortfallObjective(40.0; relative=true, boundary_scale=:relative),
+                  MinLargestShortfallObjective(40.0; relative=true))
+        blm_est = calibrate_blm(prob, obj_c; target_ratio=0.1)
+        @test isfinite(blm_est) && blm_est > 0.0
+    end
+    blm_sf_raw = calibrate_blm(prob, MinShortfallObjective(40.0; boundary_scale=:raw);
+                               target_ratio=0.1)
+    blm_sf_rel = calibrate_blm(prob, MinShortfallObjective(40.0; boundary_scale=:relative);
+                               target_ratio=0.1)
+    @test isapprox(blm_sf_rel / blm_sf_raw, b_div; rtol=1e-12)
+    sol_cal = solve_plan(with_boundary_penalty(prob, blm_sf_raw),
+                         MinShortfallObjective(40.0; boundary_scale=:raw);
+                         optimizer=HiGHS.Optimizer)
+    @test sol_cal.cost > 0.0
+    @test isfinite(calibrate_blm(p_sc_blm, CVaRPortfolioObjective(24.0)))
+    @test isfinite(calibrate_blm(p_sc_blm, RobustMinShortfallObjective(24.0)))
+    @test_throws ArgumentError calibrate_blm(prob, MinSetObjective(); target_ratio=0.0)
+    @test_throws PlanSpecificationError calibrate_blm(p_prob, MinSetObjective())
+
     # Tables.jl and show.
     @test Tables.istable(ConservationSolution)
     rows = Tables.rows(sol_mz)

@@ -51,7 +51,8 @@ export AbstractTarget, RelativeTarget, AbsoluteTarget, ProbabilisticCoverageTarg
 export AbstractConservationObjective, MinSetObjective, MaxCoverageObjective,
        MinShortfallObjective, MinLargestShortfallObjective, MaxUtilityObjective,
        CVaRPortfolioObjective, RobustMinShortfallObjective,
-       ConservationProgram, ConservationSolution, build_program, solve_plan
+       ConservationProgram, ConservationSolution, build_program, solve_plan,
+       calibrate_blm
 
 # Solver-free pure-Julia heuristics
 export SimulatedAnnealingResult, solve_simulated_annealing,
