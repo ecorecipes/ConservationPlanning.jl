@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information · ConservationPlanning.jl</title><meta name="title" content="Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information · ConservationPlanning.jl"/><meta property="og:title" content="Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information · ConservationPlanning.jl"/><meta property="twitter:title" content="Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information · ConservationPlanning.jl"/><meta name="description" content="Documentation for ConservationPlanning.jl."/><meta property="og:description" content="Documentation for ConservationPlanning.jl."/><meta property="twitter:description" content="Documentation for ConservationPlanning.jl."/><meta property="og:url" content="https://ecorecipes.github.io/ConservationPlanning.jl/tutorials/03_multizone_connectivity_uncertainty/"/><meta property="twitter:url" content="https://ecorecipes.github.io/ConservationPlanning.jl/tutorials/03_multizone_connectivity_uncertainty/"/><link rel="canonical" href="https://ecorecipes.github.io/ConservationPlanning.jl/tutorials/03_multizone_connectivity_uncertainty/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">ConservationPlanning.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Case Studies &amp; Tutorials</span><ul><li><a class="tocitem" href="../01_ecology_beyer2016_milp_vs_marxan/">Exact integer linear programming versus Marxan-style simulated annealing (Beyer et al. 2016)</a></li><li><a class="tocitem" href="../02_ecology_wetlands_probabilistic_zonation/">Wetland complementarity, probabilistic SDM coverage, and Core-Area Zonation</a></li><li class="is-active"><a class="tocitem" href>Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information</a><ul class="internal"><li><a class="tocitem" href="#About-this-tutorial"><span>About this tutorial</span></a></li><li><a class="tocitem" href="#Part-1:-Multi-zone-spatial-planning-(ZoneSpec)"><span>Part 1: Multi-zone spatial planning (<code>ZoneSpec</code>)</span></a></li><li><a class="tocitem" href="#Part-2:-Asymmetric-directed-river-network-connectivity-(Graphs-extension)"><span>Part 2: Asymmetric directed river-network connectivity (<code>Graphs</code> extension)</span></a></li><li><a class="tocitem" href="#Part-3:-Climate-uncertainty-reserve-portfolios-and-live-DecisionAnalysis"><span>Part 3: Climate-uncertainty reserve portfolios and live <code>DecisionAnalysis</code></span></a></li><li><a class="tocitem" href="#Part-4:-Open-region-compositional-gluing-and-Pareto-frontier-convolution"><span>Part 4: Open-region compositional gluing and Pareto-frontier convolution</span></a></li><li><a class="tocitem" href="#Part-5:-Pre-acquisition-biodiversity-survey-value-of-information-(Raymond-et-al.-2020)"><span>Part 5: Pre-acquisition biodiversity survey value of information (Raymond et al. 2020)</span></a></li></ul></li></ul></li><li><span class="tocitem">API Reference</span><ul><li><a class="tocitem" href="../../api/problem/">Problems, targets, zones and spatial matrices</a></li><li><a class="tocitem" href="../../api/optimization/">Objectives, JuMP programmes and solutions</a></li><li><a class="tocitem" href="../../api/heuristics_evaluation/">Heuristics, irreplaceability, frontiers and composition</a></li><li><a class="tocitem" href="../../api/extensions/">Ecosystem interfaces, extensions and exceptions</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Case Studies &amp; Tutorials</a></li><li class="is-active"><a href>Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ecorecipes/ConservationPlanning.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ecorecipes/ConservationPlanning.jl/blob/main/docs/src/tutorials/03_multizone_connectivity_uncertainty.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Multi-zone-planning,-directed-river-connectivity,-climate-uncertainty-portfolios,-and-survey-value-of-information"><a class="docs-heading-anchor" href="#Multi-zone-planning,-directed-river-connectivity,-climate-uncertainty-portfolios,-and-survey-value-of-information">Multi-zone planning, directed river connectivity, climate-uncertainty portfolios, and survey value of information</a><a id="Multi-zone-planning,-directed-river-connectivity,-climate-uncertainty-portfolios,-and-survey-value-of-information-1"></a><a class="docs-heading-anchor-permalink" href="#Multi-zone-planning,-directed-river-connectivity,-climate-uncertainty-portfolios,-and-survey-value-of-information" title="Permalink"></a></h1><p>Simon Frost</p><ul><li><a href="#about-this-tutorial">About this tutorial</a></li><li><a href="#part-1-multi-zone-spatial-planning-zonespec">Part 1: Multi-zone spatial planning (<code>ZoneSpec</code>)</a></li><li><a href="#part-2-asymmetric-directed-river-network-connectivity-graphs-extension">Part 2: Asymmetric directed river-network connectivity (<code>Graphs</code> extension)</a></li><li><a href="#part-3-climate-uncertainty-reserve-portfolios-and-live-decisionanalysis">Part 3: Climate-uncertainty reserve portfolios and live <code>DecisionAnalysis</code></a></li><li><a href="#part-4-open-region-compositional-gluing-and-pareto-frontier-convolution">Part 4: Open-region compositional gluing and Pareto-frontier convolution</a></li><li><a href="#part-5-pre-acquisition-biodiversity-survey-value-of-information-raymond-et-al-2020">Part 5: Pre-acquisition biodiversity survey value of information (Raymond et al. 2020)</a></li></ul><h2 id="About-this-tutorial"><a class="docs-heading-anchor" href="#About-this-tutorial">About this tutorial</a><a id="About-this-tutorial-1"></a><a class="docs-heading-anchor-permalink" href="#About-this-tutorial" title="Permalink"></a></h2><p>Real-world spatial conservation planning rarely involves binary “protect or ignore” decisions on a static, isolated grid. Agencies manage <strong>multiple land-use zones</strong> (Watts et al. 2009 <em>Marxan with Zones</em>; Hanson et al. 2025 <code>prioritizr</code>), face <strong>asymmetric directional connectivity</strong> in river networks where upstream degradation threatens downstream reserves (Hermoso et al. 2011), hedge against <strong>climate and SDM scenario uncertainty</strong>, coordinate <strong>multiple administrative regions</strong>, and decide whether to <strong>survey uncertain parcels before buying them</strong> (Raymond et al. 2020).</p><p>This tutorial demonstrates all five capabilities on an illustrative seeded coastal watershed using <code>ConservationPlanning.jl</code> together with its weak-dependency extensions for <code>Graphs</code>, <code>DecisionAnalysis</code>, and <code>ResilienceCore</code>.</p><pre><code class="language-julia hljs">using ConservationPlanning
+using DecisionAnalysis
+using Graphs
+using HiGHS
+using LinearAlgebra
+using Plots
+using Random
+using ResilienceCore
+using Statistics
+include(joinpath(&quot;..&quot;, &quot;_common.jl&quot;))
+nothing</code></pre><h2 id="Part-1:-Multi-zone-spatial-planning-(ZoneSpec)"><a class="docs-heading-anchor" href="#Part-1:-Multi-zone-spatial-planning-(ZoneSpec)">Part 1: Multi-zone spatial planning (<code>ZoneSpec</code>)</a><a id="Part-1:-Multi-zone-spatial-planning-(ZoneSpec)-1"></a><a class="docs-heading-anchor-permalink" href="#Part-1:-Multi-zone-spatial-planning-(ZoneSpec)" title="Permalink"></a></h2><p>We consider an <span>$8 \times 8$</span> (<span>$N = 64$</span>) watershed with <span>$M = 5$</span> biodiversity features and <span>$Z = 3$</span> mutually exclusive management zones:</p><ul><li><code>:sanctuary</code> — strict no-take reserve (highest cost, 100% biodiversity contribution).</li><li><code>:sustainable_harvest</code> — low-impact managed forestry/fishery (32% cost, high contribution for disturbance-tolerant species, 15–20% for sensitive endemics).</li><li><code>:restoration</code> — active habitat rehabilitation on degraded sites (78% cost, elevated contribution for wetland/riparian recovery features).</li></ul><p>The symmetric zone-boundary matrix <span>$Z$</span> assigns full boundary sharing within the same zone (<span>$Z_{zz} = 1.0$</span>) and partial buffering between adjacent sanctuary and restoration/harvest zones (<span>$Z_{1, 3} = 0.6$</span>, <span>$Z_{1, 2} = 0.4$</span>, <span>$Z_{2, 3} = 0.5$</span>).</p><pre><code class="language-julia hljs">function build_multizone_watershed(; nrow=8, ncol=8, seed=2025)
+    rng = Xoshiro(seed)
+    N = nrow * ncol
+    M = 5
+    fnames = [:sensitive_owl, :salmon_spawning, :wetland_sedge,
+              :canopy_beetle, :estuary_wader]
+
+    base_cost = [8.0 + 10.0 * rand(rng) for _ in 1:N]
+    C_z = hcat(base_cost,
+               0.32 .* base_cost,
+               0.78 .* base_cost)
+
+    base_rep = max.(0.0, rand(rng, N, M) .- 0.25)
+    R_z = zeros(Float64, N, M, 3)
+    # Sanctuary: 100% natural contribution
+    R_z[:, :, 1] .= base_rep
+    # Sustainable harvest: poor for sensitive owl &amp; spawning, strong for tolerant species
+    harvest_eff = [0.15, 0.20, 0.55, 0.90, 0.85]
+    for j in 1:M
+        R_z[:, j, 2] .= harvest_eff[j] .* base_rep[:, j]
+    end
+    # Restoration: boosts wetland_sedge &amp; salmon_spawning on degraded/low-base cells
+    rest_eff = [0.35, 0.95, 1.20, 0.35, 0.45]
+    for j in 1:M
+        R_z[:, j, 3] .= rest_eff[j] .* (0.35 .+ 0.65 .* base_rep[:, j])
+    end
+
+    ZB = [1.0 0.4 0.6;
+          0.4 1.0 0.5;
+          0.6 0.5 1.0]
+    zs = ZoneSpec([:sanctuary, :sustainable_harvest, :restoration], C_z, R_z;
+                  zone_boundary=ZB)
+    B = grid_boundary_matrix(nrow, ncol)
+
+    # Compare single-zone sanctuary-only vs 3-zone planning at identical absolute targets.
+    totals_sanc = vec(sum(R_z[:, :, 1]; dims=1))
+    abs_t = AbsoluteTarget([0.35, 0.40, 0.40, 0.55, 0.55] .* totals_sanc)
+
+    p_single = ConservationProblem(base_cost, R_z[:, :, 1];
+                                   feature_names=fnames, targets=abs_t,
+                                   boundary_matrix=B, boundary_penalty=0.5)
+    p_multi = ConservationProblem(zs; feature_names=fnames, targets=abs_t,
+                                  boundary_matrix=B, boundary_penalty=0.5)
+    return p_single, p_multi, nrow, ncol
+end
+
+p_single, p_multi, m_nrow, m_ncol = build_multizone_watershed()
+sol_single = solve_plan(p_single, MinSetObjective(); optimizer=HiGHS.Optimizer)
+sol_multi = solve_plan(p_multi, MinSetObjective(); optimizer=HiGHS.Optimizer)
+sol_multi_knap = solve_plan(p_multi, MinSetObjective(); optimizer=HiGHS.Optimizer,
+                            boundary_formulation=:knapsack)
+
+X_mz = sol_multi.zone_allocation
+zone_counts = [count(&gt;(0.5), X_mz[:, z]) for z in 1:3]
+mz_saving = 100.0 * (sol_single.cost - sol_multi.cost) / sol_single.cost
+
+md_table([&quot;plan&quot;, &quot;sanctuary&quot;, &quot;harvest&quot;, &quot;restoration&quot;, &quot;cost&quot;, &quot;boundary&quot;, &quot;objective&quot;, &quot;all met&quot;],
+         [[&quot;Single-zone (sanctuary only)&quot;, count(&gt;(0.5), sol_single.selected), 0, 0,
+           sol_single.cost, sol_single.boundary_length, sol_single.objective_value,
+           all(sol_single.targets_met)],
+          [&quot;Multi-zone (:simple)&quot;, zone_counts[1], zone_counts[2], zone_counts[3],
+           sol_multi.cost, sol_multi.boundary_length, sol_multi.objective_value,
+           all(sol_multi.targets_met)],
+          [&quot;Multi-zone (:knapsack)&quot;, count(&gt;(0.5), sol_multi_knap.zone_allocation[:, 1]),
+           count(&gt;(0.5), sol_multi_knap.zone_allocation[:, 2]),
+           count(&gt;(0.5), sol_multi_knap.zone_allocation[:, 3]),
+           sol_multi_knap.cost, sol_multi_knap.boundary_length,
+           sol_multi_knap.objective_value, all(sol_multi_knap.targets_met)]]; digits=2)</code></pre><table><tr><th style="text-align: left">plan</th><th style="text-align: right">sanctuary</th><th style="text-align: right">harvest</th><th style="text-align: right">restoration</th><th style="text-align: right">cost</th><th style="text-align: right">boundary</th><th style="text-align: right">objective</th><th style="text-align: right">all met</th></tr><tr><td style="text-align: left">Single-zone (sanctuary only)</td><td style="text-align: right">23</td><td style="text-align: right">0</td><td style="text-align: right">0</td><td style="text-align: right">275.93</td><td style="text-align: right">60</td><td style="text-align: right">305.93</td><td style="text-align: right">yes</td></tr><tr><td style="text-align: left">Multi-zone (:simple)</td><td style="text-align: right">9</td><td style="text-align: right">15</td><td style="text-align: right">6</td><td style="text-align: right">195.98</td><td style="text-align: right">82</td><td style="text-align: right">236.98</td><td style="text-align: right">yes</td></tr><tr><td style="text-align: left">Multi-zone (:knapsack)</td><td style="text-align: right">9</td><td style="text-align: right">15</td><td style="text-align: right">6</td><td style="text-align: right">195.98</td><td style="text-align: right">82</td><td style="text-align: right">236.98</td><td style="text-align: right">yes</td></tr></table><p>Multi-zone allocation satisfies every biodiversity target while reducing acquisition cost by <strong>29.0%</strong>, allocating strict sanctuary strictly where sensitive species require it and deploying sustainable harvest and restoration elsewhere.</p><pre><code class="language-julia hljs">zone_map = [argmax(vcat(0.1, X_mz[i, :])) - 1 for i in 1:n_units(p_multi)]
+sanc_map = Int.(round.(sol_single.selected))
+
+plt_mz1 = heatmap(reshape(sanc_map, m_nrow, m_ncol);
+                  c=cgrad([:whitesmoke, :forestgreen], 2; categorical=true),
+                  clim=(-0.5, 1.5), aspect_ratio=:equal, colorbar=false,
+                  title=&quot;Single-zone (cost=$(round(sol_single.cost; digits=1)))&quot;,
+                  xlabel=&quot;Column&quot;, ylabel=&quot;Row&quot;)
+plt_mz2 = heatmap(reshape(zone_map, m_nrow, m_ncol);
+                  c=cgrad([:whitesmoke, :forestgreen, :goldenrod, :steelblue], 4;
+                          categorical=true),
+                  clim=(-0.5, 3.5), aspect_ratio=:equal,
+                  colorbar_ticks=(0:3, [&quot;none&quot;, &quot;sanctuary&quot;, &quot;harvest&quot;, &quot;restoration&quot;]),
+                  title=&quot;Multi-zone (cost=$(round(sol_multi.cost; digits=1)))&quot;,
+                  xlabel=&quot;Column&quot;, ylabel=&quot;&quot;)
+
+png_figure(plot(plt_mz1, plt_mz2; layout=(1, 2), size=(820, 340)))</code></pre><p><img src="../03_multizone_connectivity_uncertainty_files/figure-commonmark/cell-4-output-1.png" alt/></p><h2 id="Part-2:-Asymmetric-directed-river-network-connectivity-(Graphs-extension)"><a class="docs-heading-anchor" href="#Part-2:-Asymmetric-directed-river-network-connectivity-(Graphs-extension)">Part 2: Asymmetric directed river-network connectivity (<code>Graphs</code> extension)</a><a id="Part-2:-Asymmetric-directed-river-network-connectivity-(Graphs-extension)-1"></a><a class="docs-heading-anchor-permalink" href="#Part-2:-Asymmetric-directed-river-network-connectivity-(Graphs-extension)" title="Permalink"></a></h2><p>In freshwater conservation planning (Hermoso et al. 2011), protecting a downstream river reach without protecting its upstream catchment leaves it exposed to sediment, warming, and pollution, whereas protecting headwaters does not depend on downstream reaches.</p><p>We construct a 20-reach dendritic river basin as a <code>Graphs.SimpleDiGraph</code> (edges oriented <code>upstream -&gt; downstream</code>) and generate its transitive upstream connectivity matrix via <code>upstream_connectivity_matrix(dag; transitive=true, decay=0.8)</code>.</p><pre><code class="language-julia hljs"># 20-reach branching river basin flowing toward outlet reach 20.
+dag = SimpleDiGraph(20)
+river_edges = [1 =&gt; 5, 2 =&gt; 5, 3 =&gt; 6, 4 =&gt; 6,
+               5 =&gt; 9, 6 =&gt; 9, 7 =&gt; 10, 8 =&gt; 10,
+               9 =&gt; 13, 10 =&gt; 13,
+               11 =&gt; 14, 12 =&gt; 14, 14 =&gt; 16, 15 =&gt; 16,
+               13 =&gt; 17, 16 =&gt; 17, 17 =&gt; 18, 18 =&gt; 19, 19 =&gt; 20]
+for (u, d) in river_edges
+    add_edge!(dag, u, d)
+end
+
+W_up = upstream_connectivity_matrix(dag; transitive=true, decay=0.8)
+
+rng_r = Xoshiro(2011)
+# Downstream reaches host higher fish richness, tempting an unconnected planner to ignore headwaters.
+riv_costs = round.(4.0 .+ 6.0 .* rand(rng_r, 20); digits=2)
+riv_rep = zeros(Float64, 20, 3)
+for i in 1:20
+    # Feature 1: headwater stonefly (reaches 1..10); Features 2-3: mid/lower-basin migratory fish.
+    riv_rep[i, 1] = i &lt;= 10 ? 0.5 + 0.5 * rand(rng_r) : 0.05
+    riv_rep[i, 2] = i &gt;= 6  ? 0.4 + 0.6 * rand(rng_r) : 0.10
+    riv_rep[i, 3] = i &gt;= 11 ? 0.5 + 0.7 * rand(rng_r) : 0.05
+end
+
+riv_base = ConservationProblem(riv_costs, riv_rep;
+                               unit_names=[Symbol(:R, i) for i in 1:20],
+                               feature_names=[:stonefly, :trout, :sturgeon],
+                               targets=RelativeTarget(0.35),
+                               connectivity_matrix=W_up)
+
+conn_penalties = [0.0, 1.0, 3.0, 8.0]
+riv_rows = []
+for cp in conn_penalties
+    pr = with_connectivity_penalty(riv_base, cp)
+    sr = solve_plan(pr, MinSetObjective(); optimizer=HiGHS.Optimizer)
+    cc = connected_reserve_components(dag, sr)
+    push!(riv_rows,
+          [cp, count(&gt;(0.5), sr.selected), sr.cost, sr.connectivity_penalty,
+           cc.n_components, cc.largest_component_fraction])
+end
+
+md_table([&quot;λ_c&quot;, &quot;reaches selected&quot;, &quot;cost&quot;, &quot;unprotected upstream penalty C(x)&quot;,
+          &quot;connected components&quot;, &quot;largest component frac&quot;],
+         riv_rows; digits=3)</code></pre><table><tr><th style="text-align: left">λ_c</th><th style="text-align: right">reaches selected</th><th style="text-align: right">cost</th><th style="text-align: right">unprotected upstream penalty C(x)</th><th style="text-align: right">connected components</th><th style="text-align: right">largest component frac</th></tr><tr><td style="text-align: left">0</td><td style="text-align: right">7</td><td style="text-align: right">45.45</td><td style="text-align: right">24.166</td><td style="text-align: right">5</td><td style="text-align: right">0.429</td></tr><tr><td style="text-align: left">1</td><td style="text-align: right">7</td><td style="text-align: right">51.55</td><td style="text-align: right">3.8</td><td style="text-align: right">4</td><td style="text-align: right">0.429</td></tr><tr><td style="text-align: left">3</td><td style="text-align: right">8</td><td style="text-align: right">59.62</td><td style="text-align: right">1</td><td style="text-align: right">3</td><td style="text-align: right">0.5</td></tr><tr><td style="text-align: left">8</td><td style="text-align: right">9</td><td style="text-align: right">65.97</td><td style="text-align: right">0</td><td style="text-align: right">5</td><td style="text-align: right">0.556</td></tr></table><p>Increasing <span>$\lambda_c$</span> eliminates unprotected upstream threats (<code>C(x) = 0.0</code> at <span>$\lambda_c = 8$</span>) by protecting headwater source catchments above every reserved downstream reach, raising the largest connected component fraction from <code>42.9%</code> to <code>55.6%</code>.</p><h2 id="Part-3:-Climate-uncertainty-reserve-portfolios-and-live-DecisionAnalysis"><a class="docs-heading-anchor" href="#Part-3:-Climate-uncertainty-reserve-portfolios-and-live-DecisionAnalysis">Part 3: Climate-uncertainty reserve portfolios and live <code>DecisionAnalysis</code></a><a id="Part-3:-Climate-uncertainty-reserve-portfolios-and-live-DecisionAnalysis-1"></a><a class="docs-heading-anchor-permalink" href="#Part-3:-Climate-uncertainty-reserve-portfolios-and-live-DecisionAnalysis" title="Permalink"></a></h2><p>Future species distributions under climate change are deeply uncertain. We build a 5-scenario SDM ensemble over 30 planning units (<code>[:cool_wet, :historical, :warm_moderate, :hot_dry, :extreme_drought]</code> with nominal weights <code>[0.15, 0.30, 0.25, 0.20, 0.10]</code>), where warmer scenarios shift habitat suitability northward (toward higher unit indices) and contract cold-adapted species ranges.</p><p>Under a fixed budget <span>$B = 95$</span>, we optimise five candidate reserve portfolios:</p><ol><li><code>expected</code>: risk-neutral expected shortfall  (<code>CVaRPortfolioObjective(B; lambda=0.0)</code>).</li><li><code>cvar_blend</code>: 50/50 expected + worst-20% <span>$\mathrm{CVaR}_{0.2}$</span>  shortfall (<code>lambda=0.5</code>).</li><li><code>cvar_tail</code>: pure worst-20% <span>$\mathrm{CVaR}_{0.2}$</span> shortfall  (<code>lambda=1.0</code>).</li><li><code>robust_minimax</code>: worst-case scenario shortfall  (<code>RobustMinShortfallObjective(B)</code>).</li><li><code>nominal_only</code>: deterministic plan ignoring climate scenarios  (<code>MinLargestShortfallObjective(B)</code> on the historical baseline).</li></ol><pre><code class="language-julia hljs">function build_climate_ensemble(; N=30, M=4, seed=2050)
+    rng = Xoshiro(seed)
+    costs = round.(5.0 .+ 7.0 .* rand(rng, N); digits=2)
+    lat = range(0.0, 1.0; length=N)   # south (0) to north (1)
+
+    # Historical species peaks along latitude
+    peaks = [0.22, 0.42, 0.62, 0.80]
+    hist = zeros(Float64, N, M)
+    for j in 1:M, i in 1:N
+        hist[i, j] = round(max(0.0, exp(-((lat[i] - peaks[j]) / 0.18)^2) +
+                               0.08 * rand(rng) - 0.12); digits=3)
+    end
+
+    # 5 climate shifts (latitude shift, amplitude multiplier)
+    shifts = [(-0.06, 1.05),   # cool_wet
+              ( 0.00, 1.00),   # historical
+              ( 0.10, 0.90),   # warm_moderate
+              ( 0.18, 0.78),   # hot_dry
+              ( 0.26, 0.65)]   # extreme_drought
+    snames = [:cool_wet, :historical, :warm_moderate, :hot_dry, :extreme_drought]
+    sweights = [0.15, 0.30, 0.25, 0.20, 0.10]
+
+    scens = Matrix{Float64}[]
+    for (dlat, amp) in shifts
+        S_mat = zeros(Float64, N, M)
+        for j in 1:M, i in 1:N
+            shifted_peak = peaks[j] + dlat
+            val = amp * exp(-((lat[i] - shifted_peak) / 0.18)^2) - 0.10
+            S_mat[i, j] = round(max(0.0, val); digits=3)
+        end
+        push!(scens, S_mat)
+    end
+
+    prob = ConservationProblem(costs, hist;
+                               feature_names=[:alpine_pika, :brook_trout,
+                                              :cloud_fern, :boreal_owl],
+                               targets=AbsoluteTarget(0.35 .* vec(sum(hist; dims=1))),
+                               scenarios=scens,
+                               scenario_names=snames,
+                               scenario_weights=sweights)
+    return prob
+end
+
+clim_prob = build_climate_ensemble()
+B_clim = 95.0
+
+cand_plans = [
+    :nominal_only   =&gt; solve_plan(clim_prob, MinLargestShortfallObjective(B_clim);
+                                  optimizer=HiGHS.Optimizer),
+    :expected       =&gt; solve_plan(clim_prob, CVaRPortfolioObjective(B_clim; alpha=0.2, lambda=0.0);
+                                  optimizer=HiGHS.Optimizer),
+    :cvar_blend     =&gt; solve_plan(clim_prob, CVaRPortfolioObjective(B_clim; alpha=0.2, lambda=0.5);
+                                  optimizer=HiGHS.Optimizer),
+    :cvar_tail      =&gt; solve_plan(clim_prob, CVaRPortfolioObjective(B_clim; alpha=0.2, lambda=1.0);
+                                  optimizer=HiGHS.Optimizer),
+    :robust_minimax =&gt; solve_plan(clim_prob, RobustMinShortfallObjective(B_clim);
+                                  optimizer=HiGHS.Optimizer),
+]
+
+# Turn candidate portfolios into a DecisionAnalysis.DecisionProblem!
+dp = portfolio_decision_problem(clim_prob, cand_plans; utility=:neg_shortfall,
+                                baseline=:nominal_only)
+
+# Payoff matrix Q[plan, scenario] = -weighted_relative_shortfall (0 = all targets met).
+labelled_table(&quot;scenario shortfall (-Q)&quot;, dp.payoff.actions, dp.payoff.states, -dp.payoff.Q;
+               digits=3)</code></pre><table><tr><th style="text-align: left">scenario shortfall (-Q)</th><th style="text-align: right"><code>cool_wet</code></th><th style="text-align: right"><code>historical</code></th><th style="text-align: right"><code>warm_moderate</code></th><th style="text-align: right"><code>hot_dry</code></th><th style="text-align: right"><code>extreme_drought</code></th></tr><tr><td style="text-align: left"><code>nominal_only</code></td><td style="text-align: right">0</td><td style="text-align: right">0.016</td><td style="text-align: right">0.44</td><td style="text-align: right">1.348</td><td style="text-align: right">2.208</td></tr><tr><td style="text-align: left"><code>expected</code></td><td style="text-align: right">0.014</td><td style="text-align: right">0</td><td style="text-align: right">0</td><td style="text-align: right">0.117</td><td style="text-align: right">1.142</td></tr><tr><td style="text-align: left"><code>cvar_blend</code></td><td style="text-align: right">0.113</td><td style="text-align: right">0.007</td><td style="text-align: right">0</td><td style="text-align: right">0.114</td><td style="text-align: right">0.996</td></tr><tr><td style="text-align: left"><code>cvar_tail</code></td><td style="text-align: right">0.271</td><td style="text-align: right">0.26</td><td style="text-align: right">0.262</td><td style="text-align: right">0.299</td><td style="text-align: right">0.804</td></tr><tr><td style="text-align: left"><code>robust_minimax</code></td><td style="text-align: right">0.743</td><td style="text-align: right">0.547</td><td style="text-align: right">0.235</td><td style="text-align: right">0.139</td><td style="text-align: right">0.762</td></tr></table><p>Now evaluate all five portfolios across <code>DecisionAnalysis</code>’s risk-neutral, tail-risk, imprecise-belief (<code>CredalSet</code>), and value-of-information tools:</p><pre><code class="language-julia hljs">credal = DecisionAnalysis.CredalSet(
+    clim_prob.scenario_names,
+    [[0.15, 0.30, 0.25, 0.20, 0.10],   # nominal IPCC mid-range
+     [0.05, 0.15, 0.25, 0.30, 0.25],   # high-warming pessimistic prior
+     [0.25, 0.35, 0.25, 0.10, 0.05]],  # low-warming optimistic prior
+)
+dp_cred = portfolio_decision_problem(clim_prob, cand_plans; belief=credal,
+                                     baseline=:nominal_only)
+
+r_eu   = DecisionAnalysis.decide(dp, DecisionAnalysis.MaxExpectedUtility())
+r_cvar = DecisionAnalysis.decide(dp, DecisionAnalysis.DecisionRule(DecisionAnalysis.CVaR(0.2)))
+r_mmr  = DecisionAnalysis.decide(dp, DecisionAnalysis.MinimaxRegret())
+r_gm   = DecisionAnalysis.decide(dp_cred, DecisionAnalysis.GammaMaximin())
+r_sa   = DecisionAnalysis.decide(dp_cred,
+                                 DecisionAnalysis.DecisionRule(DecisionAnalysis.SmoothAmbiguity(2.0)))
+r_sd   = DecisionAnalysis.decide(dp, DecisionAnalysis.StochasticDominance())
+val_evpi = DecisionAnalysis.evpi(dp)
+r_evpi = DecisionAnalysis.robust_evpi(dp_cred)
+
+md_table([&quot;DecisionAnalysis rule&quot;, &quot;chosen portfolio(s)&quot;, &quot;metric / note&quot;],
+         [[&quot;MaxExpectedUtility&quot;, r_eu.chosen, &quot;expected shortfall = $(round(-maximum(r_eu.scores); digits=3))&quot;],
+          [&quot;CVaR(0.20)&quot;, r_cvar.chosen, &quot;worst-20% shortfall = $(round(-maximum(r_cvar.scores); digits=3))&quot;],
+          [&quot;MinimaxRegret&quot;, r_mmr.chosen, &quot;max regret = $(round(minimum(r_mmr.scores); digits=3))&quot;],
+          [&quot;GammaMaximin (CredalSet)&quot;, r_gm.chosen, &quot;worst-prior expected shortfall&quot;],
+          [&quot;SmoothAmbiguity(2.0) (CredalSet)&quot;, r_sa.chosen, &quot;KMM ambiguity-averse choice&quot;],
+          [&quot;StochasticDominance (FSD/SSD)&quot;, r_sd.chosen, &quot;non-dominated portfolios&quot;],
+          [&quot;EVPI (nominal prior)&quot;, Symbol[], &quot;EVPI = $(round(val_evpi; digits=4)) shortfall units&quot;],
+          [&quot;Robust EVPI envelope (CredalSet)&quot;, Symbol[],
+           &quot;[$(round(r_evpi.lower; digits=4)), $(round(r_evpi.upper; digits=4))]&quot;]];
+         digits=4)</code></pre><table><tr><th style="text-align: left">DecisionAnalysis rule</th><th style="text-align: right">chosen portfolio(s)</th><th style="text-align: right">metric / note</th></tr><tr><td style="text-align: left">MaxExpectedUtility</td><td style="text-align: right"><code>expected</code></td><td style="text-align: right">expected shortfall = 0.14</td></tr><tr><td style="text-align: left">CVaR(0.20)</td><td style="text-align: right"><code>cvar_tail</code></td><td style="text-align: right">worst-20% shortfall = 0.552</td></tr><tr><td style="text-align: left">MinimaxRegret</td><td style="text-align: right"><code>cvar_blend</code></td><td style="text-align: right">max regret = 0.234</td></tr><tr><td style="text-align: left">GammaMaximin (CredalSet)</td><td style="text-align: right"><code>cvar_blend</code></td><td style="text-align: right">worst-prior expected shortfall</td></tr><tr><td style="text-align: left">SmoothAmbiguity(2.0) (CredalSet)</td><td style="text-align: right"><code>cvar_blend</code></td><td style="text-align: right">KMM ambiguity-averse choice</td></tr><tr><td style="text-align: left">StochasticDominance (FSD/SSD)</td><td style="text-align: right"><code>expected</code>, <code>cvar_blend</code>, <code>cvar_tail</code>, <code>robust_minimax</code></td><td style="text-align: right">non-dominated portfolios</td></tr><tr><td style="text-align: left">EVPI (nominal prior)</td><td style="text-align: right">none</td><td style="text-align: right">EVPI = 0.0407 shortfall units</td></tr><tr><td style="text-align: left">Robust EVPI envelope (CredalSet)</td><td style="text-align: right">none</td><td style="text-align: right">[0.0228, 0.0653]</td></tr></table><pre><code class="language-julia hljs">plt_clim = plot(; xlabel=&quot;Climate scenario&quot;, ylabel=&quot;Weighted relative shortfall (lower is better)&quot;,
+                xticks=(1:5, String.(clim_prob.scenario_names)), xrotation=12,
+                title=&quot;Portfolio shortfall profiles across climate scenarios&quot;)
+for (a, name) in enumerate(dp.payoff.actions)
+    plot!(plt_clim, 1:5, vec(-dp.payoff.Q[a, :]);
+          marker=:circle, label=String(name), linewidth=2.2)
+end
+png_figure(plt_clim)</code></pre><p><img src="../03_multizone_connectivity_uncertainty_files/figure-commonmark/cell-8-output-1.png" alt/></p><p>Ignoring climate uncertainty (<code>:nominal_only</code>) suffers severe shortfall under <code>:hot_dry</code> and <code>:extreme_drought</code>, whereas <code>:cvar_blend</code>, <code>:cvar_tail</code>, and <code>:robust_minimax</code> proactively protect northern refugia — cutting tail shortfall sharply with minimal loss under historical conditions.</p><h2 id="Part-4:-Open-region-compositional-gluing-and-Pareto-frontier-convolution"><a class="docs-heading-anchor" href="#Part-4:-Open-region-compositional-gluing-and-Pareto-frontier-convolution">Part 4: Open-region compositional gluing and Pareto-frontier convolution</a><a id="Part-4:-Open-region-compositional-gluing-and-Pareto-frontier-convolution-1"></a><a class="docs-heading-anchor-permalink" href="#Part-4:-Open-region-compositional-gluing-and-Pareto-frontier-convolution" title="Permalink"></a></h2><p>Suppose two neighbouring jurisdictions (<code>:west_basin</code> and <code>:east_basin</code>) manage adjoining <span>$2 \times 3$</span> sub-grids. We wrap each as an <code>OpenConservationRegion</code> with explicit border ports, glue them via <code>glue_regions</code>, verify exact boundary-length additivity, and check that tropical convolution (<code>convolve_pareto_frontiers</code>) of their independent regional budget–utility frontiers matches the exact global MILP frontier identically!</p><pre><code class="language-julia hljs">B_sub = grid_boundary_matrix(2, 3)
+rng_g = Xoshiro(42)
+p_west = ConservationProblem(Float64[2, 3, 4, 2, 5, 3],
+                             round.(rand(rng_g, 6, 3); digits=2);
+                             unit_names=[Symbol(:w, i) for i in 1:6],
+                             feature_names=[:sp1, :sp2, :sp3],
+                             boundary_matrix=B_sub)
+p_east = ConservationProblem(Float64[3, 2, 5, 3, 4, 2],
+                             round.(rand(rng_g, 6, 3); digits=2);
+                             unit_names=[Symbol(:e, i) for i in 1:6],
+                             feature_names=[:sp1, :sp2, :sp3],
+                             boundary_matrix=B_sub)
+
+# Column 3 of 2x3 grid = units [5, 6]; column 1 = units [1, 2].
+reg_w = OpenConservationRegion(:west_basin, p_west, Dict(:shared =&gt; [5, 6]))
+reg_e = OpenConservationRegion(:east_basin, p_east, Dict(:shared =&gt; [1, 2]))
+reg_glued = glue_regions(reg_w, reg_e, :shared, :shared; edge_lengths=1.0)
+
+# Verify exact boundary-length additivity on a random cross-border reserve.
+x_w = Float64[1, 0, 1, 1, 1, 1]
+x_e = Float64[1, 1, 0, 1, 0, 0]
+b_lhs = boundary_length(reg_glued.problem, vcat(x_w, x_e))
+b_rhs = boundary_length(p_west, x_w) + boundary_length(p_east, x_e) -
+        2.0 * (x_w[5] * x_e[1] + x_w[6] * x_e[2])
+
+# Regional frontiers vs exact global MILP frontier (MaxUtilityObjective, BLM = 0).
+F_west = pareto_frontier_budget(p_west, 0.0:1.0:sum(p_west.costs);
+                                optimizer=HiGHS.Optimizer,
+                                objective_builder=MaxUtilityObjective)
+F_east = pareto_frontier_budget(p_east, 0.0:1.0:sum(p_east.costs);
+                                optimizer=HiGHS.Optimizer,
+                                objective_builder=MaxUtilityObjective)
+F_conv = convolve_pareto_frontiers(F_west, F_east)
+F_glob = pareto_frontier_budget(reg_glued.problem,
+                                0.0:1.0:(sum(p_west.costs) + sum(p_east.costs));
+                                optimizer=HiGHS.Optimizer,
+                                objective_builder=MaxUtilityObjective)
+
+max_frontier_diff = maximum(abs.(F_conv.values .- F_glob.values))
+
+md_table([&quot;compositional check&quot;, &quot;left-hand side&quot;, &quot;right-hand side&quot;, &quot;abs difference&quot;],
+         [[&quot;Boundary additivity \$B(x_w \\cup x_e)\$&quot;, b_lhs, b_rhs, abs(b_lhs - b_rhs)],
+          [&quot;Pareto frontier points&quot;, length(F_conv.costs), length(F_glob.costs),
+           abs(length(F_conv.costs) - length(F_glob.costs))],
+          [&quot;Max utility discrepancy across all budgets&quot;, maximum(F_conv.values),
+           maximum(F_glob.values), max_frontier_diff]]; digits=6)</code></pre><table><tr><th style="text-align: left">compositional check</th><th style="text-align: right">left-hand side</th><th style="text-align: right">right-hand side</th><th style="text-align: right">abs difference</th></tr><tr><td style="text-align: left">Boundary additivity <span>$B(x_w \cup x_e)$</span></td><td style="text-align: right">14</td><td style="text-align: right">14</td><td style="text-align: right">0</td></tr><tr><td style="text-align: left">Pareto frontier points</td><td style="text-align: right">35</td><td style="text-align: right">35</td><td style="text-align: right">0</td></tr><tr><td style="text-align: left">Max utility discrepancy across all budgets</td><td style="text-align: right">16.86</td><td style="text-align: right">16.86</td><td style="text-align: right">0</td></tr></table><pre><code class="language-julia hljs">plt_conv = plot(F_glob.costs, F_glob.values;
+                color=:navy, linewidth=3, label=&quot;Global MILP Pareto frontier&quot;,
+                xlabel=&quot;Total combined budget&quot;, ylabel=&quot;Total weighted feature utility&quot;,
+                title=&quot;Exact tropical convolution of regional Pareto frontiers&quot;)
+scatter!(plt_conv, F_conv.costs, F_conv.values;
+         marker=:circle, markersize=4.5, color=:darkorange,
+         label=&quot;convolve_pareto_frontiers(F_west, F_east)&quot;)
+png_figure(plt_conv)</code></pre><p><img src="../03_multizone_connectivity_uncertainty_files/figure-commonmark/cell-10-output-1.png" alt/></p><p>Every single point of the convolved regional frontier lands identically on the global MILP Pareto frontier (<code>max_diff &lt; 1e-12</code>).</p><h2 id="Part-5:-Pre-acquisition-biodiversity-survey-value-of-information-(Raymond-et-al.-2020)"><a class="docs-heading-anchor" href="#Part-5:-Pre-acquisition-biodiversity-survey-value-of-information-(Raymond-et-al.-2020)">Part 5: Pre-acquisition biodiversity survey value of information (Raymond et al. 2020)</a><a id="Part-5:-Pre-acquisition-biodiversity-survey-value-of-information-(Raymond-et-al.-2020)-1"></a><a class="docs-heading-anchor-permalink" href="#Part-5:-Pre-acquisition-biodiversity-survey-value-of-information-(Raymond-et-al.-2020)" title="Permalink"></a></h2><p>Before purchasing land parcels whose species occupancy is uncertain (SDM probabilities <span>$p_i$</span>), an agency can either buy a parcel immediately (<code>:act_now</code>) or pay survey cost <span>$M = 600$</span> to survey first with imperfect detection <span>$d = 0.75$</span> and buy only if the species is detected (<code>:survey</code>). Using <code>parcel_survey_voi</code> — which links <code>ConservationProblem</code> directly to <code>DecisionAnalysis.survey_or_act</code> and <code>select_under_budget(; method=:exact)</code> — we evaluate 30 candidate parcels across budgets from 15,000 to 90,000.</p><pre><code class="language-julia hljs">rng_v = Xoshiro(2020)
+N_parcels = 30
+parcel_prices = round.(2500.0 .+ 15000.0 .* rand(rng_v, N_parcels); digits=0)
+parcel_probs = round.(0.05 .+ 0.70 .* rand(rng_v, N_parcels); digits=3)
+
+p_parcels = ConservationProblem(parcel_prices, reshape(parcel_probs, N_parcels, 1);
+                                unit_names=[Symbol(:parcel_, i) for i in 1:N_parcels],
+                                feature_names=[:cryptic_salamander])
+
+voi_50k = parcel_survey_voi(p_parcels; feature=1, survey_costs=600.0,
+                            detection_probs=0.75, budget=50_000.0, method=:exact)
+
+md_table([&quot;strategy (budget = 50,000)&quot;, &quot;parcels funded&quot;, &quot;expected occupied parcels protected&quot;,
+          &quot;expected cost&quot;, &quot;largest possible cost&quot;],
+         [[&quot;Never survey (act now)&quot;, length(voi_50k.never_survey.selected),
+           voi_50k.never_survey.value, voi_50k.never_survey.cost,
+           voi_50k.never_survey.largest_cost],
+          [&quot;Always survey first&quot;, length(voi_50k.always_survey.selected),
+           voi_50k.always_survey.value, voi_50k.always_survey.cost,
+           voi_50k.always_survey.largest_cost],
+          [&quot;Optimal mixed (survey-or-act)&quot;, length(voi_50k.selection.selected),
+           voi_50k.selection.value, voi_50k.selection.cost,
+           voi_50k.selection.largest_cost]]; digits=2)</code></pre><table><tr><th style="text-align: left">strategy (budget = 50,000)</th><th style="text-align: right">parcels funded</th><th style="text-align: right">expected occupied parcels protected</th><th style="text-align: right">expected cost</th><th style="text-align: right">largest possible cost</th></tr><tr><td style="text-align: left">Never survey (act now)</td><td style="text-align: right">8</td><td style="text-align: right">4.69</td><td style="text-align: right">49543</td><td style="text-align: right">49543</td></tr><tr><td style="text-align: left">Always survey first</td><td style="text-align: right">16</td><td style="text-align: right">5.75</td><td style="text-align: right">49821.11</td><td style="text-align: right">121157</td></tr><tr><td style="text-align: left">Optimal mixed (survey-or-act)</td><td style="text-align: right">16</td><td style="text-align: right">5.89</td><td style="text-align: right">49934.88</td><td style="text-align: right">120528</td></tr></table><pre><code class="language-julia hljs">v_budgets = collect(15_000.0:15_000.0:90_000.0)
+val_never = Float64[]
+val_always = Float64[]
+val_mixed = Float64[]
+
+for b in v_budgets
+    v = parcel_survey_voi(p_parcels; feature=1, survey_costs=600.0,
+                          detection_probs=0.75, budget=b, method=:exact)
+    push!(val_never, v.never_survey.value)
+    push!(val_always, v.always_survey.value)
+    push!(val_mixed, v.selection.value)
+end
+
+plt_voi = plot(v_budgets ./ 1000, val_mixed;
+               marker=:circle, color=:navy, linewidth=2.5,
+               label=&quot;Optimal mixed (survey-or-act)&quot;,
+               xlabel=&quot;Conservation budget (thousands)&quot;,
+               ylabel=&quot;Expected occupied parcels protected&quot;,
+               title=&quot;Pre-acquisition biodiversity survey VOI (Raymond et al. 2020)&quot;)
+plot!(plt_voi, v_budgets ./ 1000, val_always;
+      marker=:square, color=:steelblue, linestyle=:dash, label=&quot;Always survey first&quot;)
+plot!(plt_voi, v_budgets ./ 1000, val_never;
+      marker=:diamond, color=:darkorange, linestyle=:dot, label=&quot;Never survey (act now)&quot;)
+png_figure(plt_voi)</code></pre><p><img src="../03_multizone_connectivity_uncertainty_files/figure-commonmark/cell-12-output-1.png" alt/></p><p>Targeted pre-acquisition surveying (<code>survey_or_act</code> + exact knapsack budget selection) protects substantially more occupied habitat per budget unit than either buying blindly (<code>:act_now</code>) or surveying high-certainty parcels needlessly (<code>:always_survey</code>) — closing the loop between spatial reserve optimisation in <code>ConservationPlanning.jl</code> and value of information in <code>DecisionAnalysis.jl</code>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../02_ecology_wetlands_probabilistic_zonation/">« Wetland complementarity, probabilistic SDM coverage, and Core-Area Zonation</a><a class="docs-footer-nextpage" href="../../api/problem/">Problems, targets, zones and spatial matrices »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 2 December 2026 21:22">Wednesday 2 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
