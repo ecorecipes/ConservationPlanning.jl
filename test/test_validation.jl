@@ -18,43 +18,57 @@ end
 
         sz = ref["single_zone"]
         nrow, ncol = Int(sz["nrow"]), Int(sz["ncol"])
-        B = grid_boundary_matrix(nrow, ncol; edge_length=1.0, external_boundary=true)
+        B = grid_boundary_matrix(nrow, ncol; edge_length = 1.0, external_boundary = true)
         costs = Float64.(sz["costs"])
         R = _fixture_matrix(sz["representation"])
         fw = Float64.(sz["feature_weights"])
         t_frac = Float64(sz["target_fraction"])
 
-        p0 = ConservationProblem(costs, R;
-                                 feature_names=Symbol.(sz["feature_names"]),
-                                 targets=RelativeTarget(t_frac),
-                                 boundary_matrix=B)
-        p_fw = ConservationProblem(costs, R;
-                                   feature_names=Symbol.(sz["feature_names"]),
-                                   feature_weights=fw,
-                                   targets=RelativeTarget(t_frac),
-                                   boundary_matrix=B)
+        p0 = ConservationProblem(
+            costs, R;
+            feature_names = Symbol.(sz["feature_names"]),
+            targets = RelativeTarget(t_frac),
+            boundary_matrix = B
+        )
+        p_fw = ConservationProblem(
+            costs, R;
+            feature_names = Symbol.(sz["feature_names"]),
+            feature_weights = fw,
+            targets = RelativeTarget(t_frac),
+            boundary_matrix = B
+        )
 
         # 1. Min-set across BLM sweep (both :simple and :knapsack linearisations).
         for run in sz["min_set_blm"]
             blm = Float64(run["blm"])
             p_blm = with_boundary_penalty(p0, blm)
-            sol_s = solve_plan(p_blm, MinSetObjective(); optimizer=HiGHS.Optimizer,
-                               boundary_formulation=:simple)
-            sol_k = solve_plan(p_blm, MinSetObjective(); optimizer=HiGHS.Optimizer,
-                               boundary_formulation=:knapsack)
-            @test isapprox(sol_s.objective_value, Float64(run["objective"]); atol=1e-6)
-            @test isapprox(sol_k.objective_value, Float64(run["objective"]); atol=1e-6)
+            sol_s = solve_plan(
+                p_blm, MinSetObjective(); optimizer = HiGHS.Optimizer,
+                boundary_formulation = :simple
+            )
+            sol_k = solve_plan(
+                p_blm, MinSetObjective(); optimizer = HiGHS.Optimizer,
+                boundary_formulation = :knapsack
+            )
+            @test isapprox(sol_s.objective_value, Float64(run["objective"]); atol = 1.0e-6)
+            @test isapprox(sol_k.objective_value, Float64(run["objective"]); atol = 1.0e-6)
             @test all(sol_s.targets_met)
-            @test isapprox(boundary_length(p_blm, Float64.(run["selected"])),
-                           Float64(run["boundary_ef1"]); atol=1e-9)
+            @test isapprox(
+                boundary_length(p_blm, Float64.(run["selected"])),
+                Float64(run["boundary_ef1"]); atol = 1.0e-9
+            )
         end
 
         # 2. Locked-in and locked-out constraints + BLM.
         lk = sz["min_set_locked"]
-        p_lk = with_boundary_penalty(lock_out(lock_in(p0, Int.(lk["locked_in"])),
-                                              Int.(lk["locked_out"])), Float64(lk["blm"]))
-        sol_lk = solve_plan(p_lk, MinSetObjective(); optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_lk.objective_value, Float64(lk["objective"]); atol=1e-6)
+        p_lk = with_boundary_penalty(
+            lock_out(
+                lock_in(p0, Int.(lk["locked_in"])),
+                Int.(lk["locked_out"])
+            ), Float64(lk["blm"])
+        )
+        sol_lk = solve_plan(p_lk, MinSetObjective(); optimizer = HiGHS.Optimizer)
+        @test isapprox(sol_lk.objective_value, Float64(lk["objective"]); atol = 1.0e-6)
         for i in Int.(lk["locked_in"])
             @test sol_lk.selected[i] == 1.0
         end
@@ -64,68 +78,88 @@ end
 
         # 3. Continuous proportion decisions (LP relaxation with Lovasz boundary penalty).
         pp = sz["min_set_proportion"]
-        sol_pp = solve_plan(with_boundary_penalty(p0, Float64(pp["blm"])),
-                            MinSetObjective(); optimizer=HiGHS.Optimizer,
-                            decision_type=:proportion)
-        @test isapprox(sol_pp.objective_value, Float64(pp["objective"]); atol=1e-6)
+        sol_pp = solve_plan(
+            with_boundary_penalty(p0, Float64(pp["blm"])),
+            MinSetObjective(); optimizer = HiGHS.Optimizer,
+            decision_type = :proportion
+        )
+        @test isapprox(sol_pp.objective_value, Float64(pp["objective"]); atol = 1.0e-6)
 
         # 4. Budget-constrained objectives: max_n_targets_met, max_cover, min_shortfall,
         #    min_largest_shortfall, max_utility, max_utility_blm.
         nt = sz["max_n_targets_met"]
-        sol_nt = solve_plan(p_fw,
-                            MaxCoverageObjective(Float64(nt["budget"]); mode=:features);
-                            optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_nt.objective_value, Float64(nt["objective"]); atol=1e-6)
-        @test sol_nt.cost <= Float64(nt["budget"]) + 1e-7
+        sol_nt = solve_plan(
+            p_fw,
+            MaxCoverageObjective(Float64(nt["budget"]); mode = :features);
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(sol_nt.objective_value, Float64(nt["objective"]); atol = 1.0e-6)
+        @test sol_nt.cost <= Float64(nt["budget"]) + 1.0e-7
 
         mc = sz["max_cover"]
-        p_mc = ConservationProblem(costs, _fixture_matrix(mc["representation"]);
-                                   feature_weights=fw,
-                                   targets=AbsoluteTarget(1.0))
-        sol_mc = solve_plan(p_mc,
-                            MaxCoverageObjective(Float64(mc["budget"]); mode=:features);
-                            optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_mc.objective_value, Float64(mc["objective"]); atol=1e-6)
-        @test sol_mc.cost <= Float64(mc["budget"]) + 1e-7
+        p_mc = ConservationProblem(
+            costs, _fixture_matrix(mc["representation"]);
+            feature_weights = fw,
+            targets = AbsoluteTarget(1.0)
+        )
+        sol_mc = solve_plan(
+            p_mc,
+            MaxCoverageObjective(Float64(mc["budget"]); mode = :features);
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(sol_mc.objective_value, Float64(mc["objective"]); atol = 1.0e-6)
+        @test sol_mc.cost <= Float64(mc["budget"]) + 1.0e-7
 
         sf = sz["min_shortfall"]
-        sol_sf = solve_plan(p_fw,
-                            MinShortfallObjective(Float64(sf["budget"]); relative=true);
-                            optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_sf.objective_value, Float64(sf["objective"]); atol=1e-6)
+        sol_sf = solve_plan(
+            p_fw,
+            MinShortfallObjective(Float64(sf["budget"]); relative = true);
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(sol_sf.objective_value, Float64(sf["objective"]); atol = 1.0e-6)
 
         # prioritizr's add_min_largest_shortfall_objective is unweighted (feature_weights = 1).
         lsf = sz["min_largest_shortfall"]
-        sol_lsf = solve_plan(p0,
-                             MinLargestShortfallObjective(Float64(lsf["budget"]);
-                                                          relative=true);
-                             optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_lsf.objective_value, Float64(lsf["objective"]); atol=1e-6)
+        sol_lsf = solve_plan(
+            p0,
+            MinLargestShortfallObjective(
+                Float64(lsf["budget"]);
+                relative = true
+            );
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(sol_lsf.objective_value, Float64(lsf["objective"]); atol = 1.0e-6)
 
         ut = sz["max_utility"]
-        sol_ut = solve_plan(p_fw, MaxUtilityObjective(Float64(ut["budget"]));
-                            optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_ut.objective_value, Float64(ut["objective"]); atol=1e-6)
+        sol_ut = solve_plan(
+            p_fw, MaxUtilityObjective(Float64(ut["budget"]));
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(sol_ut.objective_value, Float64(ut["objective"]); atol = 1.0e-6)
 
         utb = sz["max_utility_blm"]
-        sol_utb = solve_plan(with_boundary_penalty(p_fw, Float64(utb["blm"])),
-                             MaxUtilityObjective(Float64(utb["budget"]));
-                             optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_utb.objective_value, Float64(utb["objective"]); atol=1e-6)
+        sol_utb = solve_plan(
+            with_boundary_penalty(p_fw, Float64(utb["blm"])),
+            MaxUtilityObjective(Float64(utb["budget"]));
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(sol_utb.objective_value, Float64(utb["objective"]); atol = 1.0e-6)
 
         # 5. Local replacement-cost irreplaceability (`mode = :local`) matches
         #    `prioritizr::eval_replacement_importance(..., rescale = FALSE)` identically.
         imp = sz["importance"]
         p_imp = with_targets(p0, RelativeTarget(Float64(imp["target_fraction"])))
-        sol_imp = solve_plan(p_imp, MinSetObjective(); optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_imp.objective_value, Float64(imp["objective"]); atol=1e-6)
+        sol_imp = solve_plan(p_imp, MinSetObjective(); optimizer = HiGHS.Optimizer)
+        @test isapprox(sol_imp.objective_value, Float64(imp["objective"]); atol = 1.0e-6)
 
-        rc_loc = replacement_cost_irreplaceability(p_imp, sol_imp;
-                                                   optimizer=HiGHS.Optimizer, mode=:local)
+        rc_loc = replacement_cost_irreplaceability(
+            p_imp, sol_imp;
+            optimizer = HiGHS.Optimizer, mode = :local
+        )
         rc_ref = _parse_rc_vec(imp["replacement_cost_local"])
         @test rc_loc.essential == isinf.(rc_ref)
         fin = isfinite.(rc_ref)
-        @test isapprox(rc_loc.replacement_cost[fin], rc_ref[fin]; atol=1e-6)
+        @test isapprox(rc_loc.replacement_cost[fin], rc_ref[fin]; atol = 1.0e-6)
 
         # 6. Ferrier irreplaceability: agrees on essential unit 7 (score == 1.0) and shows
         #    strong positive correlation on selected sites despite solution-free formulation.
@@ -135,41 +169,57 @@ end
         @test fer.scores[7] == 1.0
         @test fer_r_mat[7, 4] == 1.0
         sel_idx = findall(>(0.5), Float64.(imp["selected"]))
-        @test cor(fer.scores[sel_idx], fer_r_tot[sel_idx]) > 0.80
+        @test cor(fer.scores[sel_idx], fer_r_tot[sel_idx]) > 0.8
 
         # 7. Multi-zone 4x4 (3 zones) with zone-boundary matrix (`:simple` and `:knapsack`).
         mz = ref["multizone"]
         C_z = _fixture_matrix(mz["costs"])
-        R_z = cat(_fixture_matrix(mz["contributions_z1"]),
-                  _fixture_matrix(mz["contributions_z2"]),
-                  _fixture_matrix(mz["contributions_z3"]); dims=3)
+        R_z = cat(
+            _fixture_matrix(mz["contributions_z1"]),
+            _fixture_matrix(mz["contributions_z2"]),
+            _fixture_matrix(mz["contributions_z3"]); dims = 3
+        )
         ZB = _fixture_matrix(mz["zone_boundary"])
-        zs = ZoneSpec(Symbol.(mz["zone_names"]), C_z, R_z; zone_boundary=ZB)
-        p_mz = ConservationProblem(zs;
-                                   targets=AbsoluteTarget(Float64.(mz["targets"])),
-                                   boundary_matrix=grid_boundary_matrix(Int(mz["nrow"]),
-                                                                        Int(mz["ncol"])),
-                                   boundary_penalty=Float64(mz["blm"]))
-        sol_mz_s = solve_plan(p_mz, MinSetObjective(); optimizer=HiGHS.Optimizer,
-                              boundary_formulation=:simple)
-        sol_mz_k = solve_plan(p_mz, MinSetObjective(); optimizer=HiGHS.Optimizer,
-                              boundary_formulation=:knapsack)
-        @test isapprox(sol_mz_s.objective_value, Float64(mz["objective"]); atol=1e-6)
-        @test isapprox(sol_mz_k.objective_value, Float64(mz["objective"]); atol=1e-6)
-        @test isapprox(boundary_length(p_mz, _fixture_matrix(mz["zone_allocation"])),
-                       Float64(mz["boundary_ef1"]); atol=1e-9)
+        zs = ZoneSpec(Symbol.(mz["zone_names"]), C_z, R_z; zone_boundary = ZB)
+        p_mz = ConservationProblem(
+            zs;
+            targets = AbsoluteTarget(Float64.(mz["targets"])),
+            boundary_matrix = grid_boundary_matrix(
+                Int(mz["nrow"]),
+                Int(mz["ncol"])
+            ),
+            boundary_penalty = Float64(mz["blm"])
+        )
+        sol_mz_s = solve_plan(
+            p_mz, MinSetObjective(); optimizer = HiGHS.Optimizer,
+            boundary_formulation = :simple
+        )
+        sol_mz_k = solve_plan(
+            p_mz, MinSetObjective(); optimizer = HiGHS.Optimizer,
+            boundary_formulation = :knapsack
+        )
+        @test isapprox(sol_mz_s.objective_value, Float64(mz["objective"]); atol = 1.0e-6)
+        @test isapprox(sol_mz_k.objective_value, Float64(mz["objective"]); atol = 1.0e-6)
+        @test isapprox(
+            boundary_length(p_mz, _fixture_matrix(mz["zone_allocation"])),
+            Float64(mz["boundary_ef1"]); atol = 1.0e-9
+        )
 
         # 8. Asymmetric directed river connectivity (`W_prioritizr == transpose(W_cp)`).
         ac = ref["asym_connectivity"]
-        W_riv = river_connectivity_matrix([Int(e[1]) => Int(e[2]) for e in ac["edges"]],
-                                          Int(ac["n_units"]); transitive=false)
-        p_ac = ConservationProblem(Float64.(ac["costs"]),
-                                   _fixture_matrix(ac["representation"]);
-                                   targets=RelativeTarget(Float64(ac["target_fraction"])),
-                                   connectivity_matrix=W_riv,
-                                   connectivity_penalty=Float64(ac["connectivity_penalty"]))
-        sol_ac = solve_plan(p_ac, MinSetObjective(); optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_ac.objective_value, Float64(ac["objective"]); atol=1e-6)
+        W_riv = river_connectivity_matrix(
+            [Int(e[1]) => Int(e[2]) for e in ac["edges"]],
+            Int(ac["n_units"]); transitive = false
+        )
+        p_ac = ConservationProblem(
+            Float64.(ac["costs"]),
+            _fixture_matrix(ac["representation"]);
+            targets = RelativeTarget(Float64(ac["target_fraction"])),
+            connectivity_matrix = W_riv,
+            connectivity_penalty = Float64(ac["connectivity_penalty"])
+        )
+        sol_ac = solve_plan(p_ac, MinSetObjective(); optimizer = HiGHS.Optimizer)
+        @test isapprox(sol_ac.objective_value, Float64(ac["objective"]); atol = 1.0e-6)
     end
 
     @testset "Python scipy.optimize.milp 1.13.1 (HiGHS)" begin
@@ -178,103 +228,155 @@ end
 
         # 1. Beyer (2016) BLM min-set MILP (:simple and :knapsack).
         bb = ref["beyer_blm"]
-        p_b = ConservationProblem(Float64.(bb["costs"]),
-                                  _fixture_matrix(bb["representation"]);
-                                  targets=RelativeTarget(Float64(bb["target_fraction"])),
-                                  boundary_matrix=grid_boundary_matrix(Int(bb["nrow"]),
-                                                                       Int(bb["ncol"])))
+        p_b = ConservationProblem(
+            Float64.(bb["costs"]),
+            _fixture_matrix(bb["representation"]);
+            targets = RelativeTarget(Float64(bb["target_fraction"])),
+            boundary_matrix = grid_boundary_matrix(
+                Int(bb["nrow"]),
+                Int(bb["ncol"])
+            )
+        )
         for r in bb["runs"]
             blm = Float64(r["blm"])
             pb = with_boundary_penalty(p_b, blm)
-            sol_s = solve_plan(pb, MinSetObjective(); optimizer=HiGHS.Optimizer,
-                               boundary_formulation=:simple)
-            sol_k = solve_plan(pb, MinSetObjective(); optimizer=HiGHS.Optimizer,
-                               boundary_formulation=:knapsack)
-            @test isapprox(sol_s.objective_value, Float64(r["objective"]); atol=1e-6)
-            @test isapprox(sol_k.objective_value, Float64(r["compact_objective"]);
-                           atol=1e-6)
-            @test isapprox(boundary_length(pb, Float64.(r["selected"])),
-                           Float64(r["boundary_length"]); atol=1e-9)
+            sol_s = solve_plan(
+                pb, MinSetObjective(); optimizer = HiGHS.Optimizer,
+                boundary_formulation = :simple
+            )
+            sol_k = solve_plan(
+                pb, MinSetObjective(); optimizer = HiGHS.Optimizer,
+                boundary_formulation = :knapsack
+            )
+            @test isapprox(sol_s.objective_value, Float64(r["objective"]); atol = 1.0e-6)
+            @test isapprox(
+                sol_k.objective_value, Float64(r["compact_objective"]);
+                atol = 1.0e-6
+            )
+            @test isapprox(
+                boundary_length(pb, Float64.(r["selected"])),
+                Float64(r["boundary_length"]); atol = 1.0e-9
+            )
         end
 
         # 2. Polasky (2000) / Camm (2002) log-linearised probabilistic coverage (incl. p = 1.0).
         pc = ref["probabilistic_coverage"]
-        p_pc = ConservationProblem(Float64.(pc["costs"]),
-                                   _fixture_matrix(pc["probabilities"]);
-                                   targets=ProbabilisticCoverageTarget(Float64.(pc["thresholds"])))
-        sol_pc = solve_plan(p_pc, MinSetObjective(); optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_pc.objective_value, Float64(pc["solution"]["objective"]);
-                       atol=1e-6)
+        p_pc = ConservationProblem(
+            Float64.(pc["costs"]),
+            _fixture_matrix(pc["probabilities"]);
+            targets = ProbabilisticCoverageTarget(Float64.(pc["thresholds"]))
+        )
+        sol_pc = solve_plan(p_pc, MinSetObjective(); optimizer = HiGHS.Optimizer)
+        @test isapprox(
+            sol_pc.objective_value, Float64(pc["solution"]["objective"]);
+            atol = 1.0e-6
+        )
         @test all(sol_pc.targets_met)
-        @test isapprox(persistence_probability(p_pc, Float64.(pc["solution"]["selected"])),
-                       Float64.(pc["solution"]["persistence"]); atol=1e-9)
+        @test isapprox(
+            persistence_probability(p_pc, Float64.(pc["solution"]["selected"])),
+            Float64.(pc["solution"]["persistence"]); atol = 1.0e-9
+        )
 
         # 3. Rockafellar-Uryasev CVaRPortfolioObjective & RobustMinShortfallObjective.
         cr = ref["cvar_and_robust"]
-        p_cr = ConservationProblem(Float64.(cr["costs"]),
-                                   _fixture_matrix(cr["baseline_representation"]);
-                                   feature_weights=Float64.(cr["feature_weights"]),
-                                   targets=AbsoluteTarget(Float64.(cr["targets"])),
-                                   scenarios=[_fixture_matrix(s) for s in cr["scenarios"]],
-                                   scenario_weights=Float64.(cr["scenario_weights"]))
+        p_cr = ConservationProblem(
+            Float64.(cr["costs"]),
+            _fixture_matrix(cr["baseline_representation"]);
+            feature_weights = Float64.(cr["feature_weights"]),
+            targets = AbsoluteTarget(Float64.(cr["targets"])),
+            scenarios = [_fixture_matrix(s) for s in cr["scenarios"]],
+            scenario_weights = Float64.(cr["scenario_weights"])
+        )
         budget_s = Float64(cr["budget"])
         for r in cr["cvar_runs"]
-            sol_cv = solve_plan(p_cr,
-                                CVaRPortfolioObjective(budget_s; alpha=Float64(r["alpha"]),
-                                                       lambda=Float64(r["lambda"]));
-                                optimizer=HiGHS.Optimizer)
-            @test isapprox(sol_cv.objective_value, Float64(r["objective"]); atol=1e-6)
-            @test sol_cv.cost <= budget_s + 1e-7
+            sol_cv = solve_plan(
+                p_cr,
+                CVaRPortfolioObjective(
+                    budget_s; alpha = Float64(r["alpha"]),
+                    lambda = Float64(r["lambda"])
+                );
+                optimizer = HiGHS.Optimizer
+            )
+            @test isapprox(sol_cv.objective_value, Float64(r["objective"]); atol = 1.0e-6)
+            @test sol_cv.cost <= budget_s + 1.0e-7
         end
-        sol_rob = solve_plan(p_cr, RobustMinShortfallObjective(budget_s);
-                             optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_rob.objective_value, Float64(cr["robust_run"]["objective"]);
-                       atol=1e-6)
+        sol_rob = solve_plan(
+            p_cr, RobustMinShortfallObjective(budget_s);
+            optimizer = HiGHS.Optimizer
+        )
+        @test isapprox(
+            sol_rob.objective_value, Float64(cr["robust_run"]["objective"]);
+            atol = 1.0e-6
+        )
 
         # 4. Transitive decayed asymmetric directed river-network connectivity.
         ar = ref["asym_connectivity"]
-        W_t = river_connectivity_matrix([Int(e[1]) => Int(e[2])
-                                         for e in ar["direct_edges_1based"]],
-                                        Int(ar["n_units"]);
-                                        transitive=true, decay=Float64(ar["decay"]))
-        p_ar = ConservationProblem(Float64.(ar["costs"]),
-                                   _fixture_matrix(ar["representation"]);
-                                   targets=RelativeTarget(Float64(ar["target_fraction"])),
-                                   connectivity_matrix=W_t)
+        W_t = river_connectivity_matrix(
+            [
+                Int(e[1]) => Int(e[2])
+                    for e in ar["direct_edges_1based"]
+            ],
+            Int(ar["n_units"]);
+            transitive = true, decay = Float64(ar["decay"])
+        )
+        p_ar = ConservationProblem(
+            Float64.(ar["costs"]),
+            _fixture_matrix(ar["representation"]);
+            targets = RelativeTarget(Float64(ar["target_fraction"])),
+            connectivity_matrix = W_t
+        )
         for r in ar["runs"]
             lam = Float64(r["connectivity_penalty"])
-            sol_ar = solve_plan(with_connectivity_penalty(p_ar, lam), MinSetObjective();
-                                optimizer=HiGHS.Optimizer)
-            @test isapprox(sol_ar.objective_value, Float64(r["objective"]); atol=1e-6)
-            @test isapprox(connectivity_penalty_value(p_ar, Float64.(r["selected"])),
-                           Float64(r["connectivity_penalty_value"]); atol=1e-9)
+            sol_ar = solve_plan(
+                with_connectivity_penalty(p_ar, lam), MinSetObjective();
+                optimizer = HiGHS.Optimizer
+            )
+            @test isapprox(sol_ar.objective_value, Float64(r["objective"]); atol = 1.0e-6)
+            @test isapprox(
+                connectivity_penalty_value(p_ar, Float64.(r["selected"])),
+                Float64(r["connectivity_penalty_value"]); atol = 1.0e-9
+            )
         end
 
         # 5. Exact global (Cabeza & Moilanen 2006) and local replacement-cost irreplaceability.
         rcp = ref["replacement_cost"]
-        p_rcp = ConservationProblem(Float64.(rcp["costs"]),
-                                    _fixture_matrix(rcp["representation"]);
-                                    targets=AbsoluteTarget(Float64.(rcp["targets"])))
-        sol_rcp = solve_plan(p_rcp, MinSetObjective(); optimizer=HiGHS.Optimizer)
-        @test isapprox(sol_rcp.objective_value,
-                       Float64(rcp["solution"]["baseline_objective"]); atol=1e-6)
+        p_rcp = ConservationProblem(
+            Float64.(rcp["costs"]),
+            _fixture_matrix(rcp["representation"]);
+            targets = AbsoluteTarget(Float64.(rcp["targets"]))
+        )
+        sol_rcp = solve_plan(p_rcp, MinSetObjective(); optimizer = HiGHS.Optimizer)
+        @test isapprox(
+            sol_rcp.objective_value,
+            Float64(rcp["solution"]["baseline_objective"]); atol = 1.0e-6
+        )
 
-        rc_g = replacement_cost_irreplaceability(p_rcp, sol_rcp;
-                                                 optimizer=HiGHS.Optimizer, mode=:global)
-        rc_l = replacement_cost_irreplaceability(p_rcp, sol_rcp;
-                                                 optimizer=HiGHS.Optimizer, mode=:local)
+        rc_g = replacement_cost_irreplaceability(
+            p_rcp, sol_rcp;
+            optimizer = HiGHS.Optimizer, mode = :global
+        )
+        rc_l = replacement_cost_irreplaceability(
+            p_rcp, sol_rcp;
+            optimizer = HiGHS.Optimizer, mode = :local
+        )
         py_g = _parse_rc_vec(rcp["solution"]["replacement_cost_global"])
         py_l = _parse_rc_vec(rcp["solution"]["replacement_cost_local"])
 
         @test rc_g.essential == isinf.(py_g)
         @test rc_l.essential == isinf.(py_l)
-        @test isapprox(rc_g.replacement_cost[isfinite.(py_g)], py_g[isfinite.(py_g)];
-                       atol=1e-6)
-        @test isapprox(rc_l.replacement_cost[isfinite.(py_l)], py_l[isfinite.(py_l)];
-                       atol=1e-6)
+        @test isapprox(
+            rc_g.replacement_cost[isfinite.(py_g)], py_g[isfinite.(py_g)];
+            atol = 1.0e-6
+        )
+        @test isapprox(
+            rc_l.replacement_cost[isfinite.(py_l)], py_l[isfinite.(py_l)];
+            atol = 1.0e-6
+        )
         # Local marginal replacement cost is always >= global replacement cost.
-        @test all(rc_l.replacement_cost[i] + 1e-9 >= rc_g.replacement_cost[i]
-                  for i in eachindex(rc_g.replacement_cost)
-                  if isfinite(rc_g.replacement_cost[i]))
+        @test all(
+            rc_l.replacement_cost[i] + 1.0e-9 >= rc_g.replacement_cost[i]
+                for i in eachindex(rc_g.replacement_cost)
+                if isfinite(rc_g.replacement_cost[i])
+        )
     end
 end

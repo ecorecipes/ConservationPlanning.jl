@@ -54,7 +54,7 @@ struct MaxCoverageObjective <: AbstractConservationObjective
     budget::Float64
     mode::Symbol
 
-    function MaxCoverageObjective(budget::Real; mode::Symbol=:capped)
+    function MaxCoverageObjective(budget::Real; mode::Symbol = :capped)
         b = Float64(budget)
         (isfinite(b) && b >= 0.0) ||
             throw(ArgumentError("budget must be finite and nonnegative, got $budget"))
@@ -90,8 +90,10 @@ struct MinShortfallObjective <: AbstractConservationObjective
     relative::Bool
     boundary_scale::Symbol
 
-    function MinShortfallObjective(budget::Real; relative::Bool=true,
-                                   boundary_scale::Symbol=:raw)
+    function MinShortfallObjective(
+            budget::Real; relative::Bool = true,
+            boundary_scale::Symbol = :raw
+        )
         b = Float64(budget)
         (isfinite(b) && b >= 0.0) ||
             throw(ArgumentError("budget must be finite and nonnegative, got $budget"))
@@ -124,8 +126,10 @@ struct MinLargestShortfallObjective <: AbstractConservationObjective
     relative::Bool
     boundary_scale::Symbol
 
-    function MinLargestShortfallObjective(budget::Real; relative::Bool=true,
-                                          boundary_scale::Symbol=:raw)
+    function MinLargestShortfallObjective(
+            budget::Real; relative::Bool = true,
+            boundary_scale::Symbol = :raw
+        )
         b = Float64(budget)
         (isfinite(b) && b >= 0.0) ||
             throw(ArgumentError("budget must be finite and nonnegative, got $budget"))
@@ -197,8 +201,10 @@ struct CVaRPortfolioObjective <: AbstractConservationObjective
     relative::Bool
     boundary_scale::Symbol
 
-    function CVaRPortfolioObjective(budget::Real; alpha::Real=0.2, lambda::Real=0.5,
-                                    relative::Bool=true, boundary_scale::Symbol=:raw)
+    function CVaRPortfolioObjective(
+            budget::Real; alpha::Real = 0.2, lambda::Real = 0.5,
+            relative::Bool = true, boundary_scale::Symbol = :raw
+        )
         b = Float64(budget)
         (isfinite(b) && b >= 0.0) ||
             throw(ArgumentError("budget must be finite and nonnegative, got $budget"))
@@ -234,8 +240,10 @@ struct RobustMinShortfallObjective <: AbstractConservationObjective
     relative::Bool
     boundary_scale::Symbol
 
-    function RobustMinShortfallObjective(budget::Real; relative::Bool=true,
-                                         boundary_scale::Symbol=:raw)
+    function RobustMinShortfallObjective(
+            budget::Real; relative::Bool = true,
+            boundary_scale::Symbol = :raw
+        )
         b = Float64(budget)
         (isfinite(b) && b >= 0.0) ||
             throw(ArgumentError("budget must be finite and nonnegative, got $budget"))

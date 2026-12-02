@@ -60,6 +60,8 @@ struct MissingConservationExtensionError <: ConservationPlanningError
 end
 
 function Base.showerror(io::IO, e::MissingConservationExtensionError)
-    return print(io, "MissingConservationExtensionError: ", e.method, " requires package ",
-                 e.package, "; load it with `using ", e.package, "` first")
+    return print(
+        io, "MissingConservationExtensionError: ", e.method, " requires package ",
+        e.package, "; load it with `using ", e.package, "` first"
+    )
 end

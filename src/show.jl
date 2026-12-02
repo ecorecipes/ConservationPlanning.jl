@@ -2,13 +2,17 @@
 
 function Base.show(io::IO, z::ZoneSpec)
     N, M, Z = size(z.contributions)
-    return print(io, "ZoneSpec(", Z, " zones [", join(z.zone_names, ", "), "], ", N,
-                 " units × ", M, " features)")
+    return print(
+        io, "ZoneSpec(", Z, " zones [", join(z.zone_names, ", "), "], ", N,
+        " units × ", M, " features)"
+    )
 end
 
 function Base.show(io::IO, prob::ConservationProblem)
-    print(io, "ConservationProblem(", n_units(prob), " units × ", n_features(prob),
-          " features")
+    print(
+        io, "ConservationProblem(", n_units(prob), " units × ", n_features(prob),
+        " features"
+    )
     prob.zones === nothing || print(io, ", ", n_zones(prob), " zones")
     prob.scenarios === nothing || print(io, ", ", n_scenarios(prob), " scenarios")
     prob.targets === nothing || print(io, ", ", nameof(typeof(prob.targets)))
@@ -18,17 +22,21 @@ function Base.show(io::IO, prob::ConservationProblem)
 end
 
 function Base.show(io::IO, prog::ConservationProgram)
-    return print(io, "ConservationProgram(", nameof(typeof(prog.objective)), ", ",
-                 prog.decision_type, ", boundary=:", prog.boundary_formulation, ", ",
-                 JuMP.num_variables(prog.model), " vars)")
+    return print(
+        io, "ConservationProgram(", nameof(typeof(prog.objective)), ", ",
+        prog.decision_type, ", boundary=:", prog.boundary_formulation, ", ",
+        JuMP.num_variables(prog.model), " vars)"
+    )
 end
 
 function Base.show(io::IO, sol::ConservationSolution)
     s = plan_summary(sol)
-    print(io, "ConservationSolution(:", s.method, ", status=:", s.status, ", selected=",
-          s.n_selected, "/", s.n_units, ", cost=", round(s.cost; digits=3),
-          ", boundary=", round(s.boundary_length; digits=3),
-          ", obj=", round(s.objective_value; digits=4))
+    print(
+        io, "ConservationSolution(:", s.method, ", status=:", s.status, ", selected=",
+        s.n_selected, "/", s.n_units, ", cost=", round(s.cost; digits = 3),
+        ", boundary=", round(s.boundary_length; digits = 3),
+        ", obj=", round(s.objective_value; digits = 4)
+    )
     if !isempty(sol.targets_met)
         print(io, ", targets=", s.targets_met, "/", s.n_features)
     end
@@ -36,48 +44,64 @@ function Base.show(io::IO, sol::ConservationSolution)
 end
 
 function Base.show(io::IO, r::SimulatedAnnealingResult)
-    return print(io, "SimulatedAnnealingResult(restarts=", r.restarts, ", iterations=",
-                 r.iterations, ", best_obj=", round(r.best.objective_value; digits=4),
-                 ", targets_met=", count(r.best.targets_met), "/",
-                 length(r.best.targets_met), ")")
+    return print(
+        io, "SimulatedAnnealingResult(restarts=", r.restarts, ", iterations=",
+        r.iterations, ", best_obj=", round(r.best.objective_value; digits = 4),
+        ", targets_met=", count(r.best.targets_met), "/",
+        length(r.best.targets_met), ")"
+    )
 end
 
 function Base.show(io::IO, z::ZonationResult)
-    return print(io, "ZonationResult(rule=:", z.rule, ", ", length(z.unit_names),
-                 " units × ", length(z.feature_names), " features)")
+    return print(
+        io, "ZonationResult(rule=:", z.rule, ", ", length(z.unit_names),
+        " units × ", length(z.feature_names), " features)"
+    )
 end
 
 function Base.show(io::IO, r::FerrierResult)
-    n_ess = count(>=(1.0 - 1e-12), r.scores)
-    return print(io, "FerrierResult(", length(r.unit_names), " units, ", n_ess,
-                 " essential, max=", round(maximum(r.scores); digits=3), ")")
+    n_ess = count(>=(1.0 - 1.0e-12), r.scores)
+    return print(
+        io, "FerrierResult(", length(r.unit_names), " units, ", n_ess,
+        " essential, max=", round(maximum(r.scores); digits = 3), ")"
+    )
 end
 
 function Base.show(io::IO, r::ReplacementCostResult)
     n_ess = count(r.essential)
     finite_rc = filter(isfinite, r.replacement_cost)
     max_fin = isempty(finite_rc) ? 0.0 : maximum(finite_rc)
-    return print(io, "ReplacementCostResult(", length(r.unit_names), " units, ", n_ess,
-                 " essential, max_finite_rc=", round(max_fin; digits=3), ")")
+    return print(
+        io, "ReplacementCostResult(", length(r.unit_names), " units, ", n_ess,
+        " essential, max_finite_rc=", round(max_fin; digits = 3), ")"
+    )
 end
 
 function Base.show(io::IO, f::BudgetFrontier)
-    return print(io, "BudgetFrontier(", length(f.costs), " points, sense=:",
-                 f.objective_sense, ")")
+    return print(
+        io, "BudgetFrontier(", length(f.costs), " points, sense=:",
+        f.objective_sense, ")"
+    )
 end
 
 function Base.show(io::IO, f::BLMFrontier)
-    return print(io, "BLMFrontier(", length(f.blm_values), " BLM levels, ",
-                 count(f.is_pareto), " Pareto-efficient)")
+    return print(
+        io, "BLMFrontier(", length(f.blm_values), " BLM levels, ",
+        count(f.is_pareto), " Pareto-efficient)"
+    )
 end
 
 function Base.show(io::IO, r::OpenConservationRegion)
     pnames = sort!(collect(keys(r.ports)))
-    return print(io, "OpenConservationRegion(:", r.name, ", ", n_units(r.problem),
-                 " units, ports=[", join(pnames, ", "), "])")
+    return print(
+        io, "OpenConservationRegion(:", r.name, ", ", n_units(r.problem),
+        " units, ports=[", join(pnames, ", "), "])"
+    )
 end
 
 function Base.show(io::IO, t::FeatureSummaryTable)
-    return print(io, "FeatureSummaryTable(", length(t.feature), " features, ",
-                 count(t.met), "/", length(t.met), " targets met)")
+    return print(
+        io, "FeatureSummaryTable(", length(t.feature), " features, ",
+        count(t.met), "/", length(t.met), " targets met)"
+    )
 end

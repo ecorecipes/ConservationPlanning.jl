@@ -47,28 +47,14 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - name: Check formatting against .JuliaFormatter.toml
+      - name: Check formatting with Runic.jl
         run: |
           julia -e '
             using Pkg
             Pkg.activate(; temp=true)
-            Pkg.add(name="JuliaFormatter", version="2")
-            using JuliaFormatter
-            bad = String[]
-            for (root, _, files) in walkdir(".")
-                occursin("/.", root) && continue
-                for f in files
-                    endswith(f, ".jl") || continue
-                    path = joinpath(root, f)
-                    format_file(path; overwrite=false) || push!(bad, path)
-                end
-            end
-            if !isempty(bad)
-                println("These files are not formatted; run JuliaFormatter.format(\".\"):")
-                foreach(x -> println("  ", x), bad)
-                exit(1)
-            end
-            println("all files formatted")'
+            Pkg.add(name="Runic", version="1")
+            using Runic
+            exit(Runic.main(["--check", "--diff", "."]))'
   vignette-sync:
     name: Vignette sync check
     runs-on: ubuntu-latest

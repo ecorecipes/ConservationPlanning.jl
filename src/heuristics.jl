@@ -37,7 +37,7 @@ end
 function _extract_boundary_adj(prob::ConservationProblem)
     N = n_units(prob)
     perim = zeros(Float64, N)
-    nbrs = [Tuple{Int,Float64}[] for _ in 1:N]
+    nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
     B = prob.boundary_matrix
     B === nothing && return perim, nbrs
     rows = rowvals(B)
@@ -57,8 +57,8 @@ end
 
 function _extract_conn_adj(prob::ConservationProblem)
     N = n_units(prob)
-    in_nbrs = [Tuple{Int,Float64}[] for _ in 1:N]
-    out_nbrs = [Tuple{Int,Float64}[] for _ in 1:N]
+    in_nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
+    out_nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
     W = prob.connectivity_matrix
     W === nothing && return in_nbrs, out_nbrs
     rows = rowvals(W)
@@ -76,9 +76,9 @@ function _extract_conn_adj(prob::ConservationProblem)
     return in_nbrs, out_nbrs
 end
 
-function _extract_unit_features(A::SparseMatrixCSC{Float64,Int})
+function _extract_unit_features(A::SparseMatrixCSC{Float64, Int})
     N, M = size(A)
-    unit_feats = [Tuple{Int,Float64}[] for _ in 1:N]
+    unit_feats = [Tuple{Int, Float64}[] for _ in 1:N]
     rows = rowvals(A)
     vals = nonzeros(A)
     for j in 1:M
@@ -91,9 +91,11 @@ function _extract_unit_features(A::SparseMatrixCSC{Float64,Int})
     return unit_feats
 end
 
-function _calibrate_spf(prob::ConservationProblem, A::SparseMatrixCSC{Float64,Int},
-                        L::Vector{Float64}, perim::Vector{Float64},
-                        spf::Union{Nothing,Real,AbstractVector{<:Real}})
+function _calibrate_spf(
+        prob::ConservationProblem, A::SparseMatrixCSC{Float64, Int},
+        L::Vector{Float64}, perim::Vector{Float64},
+        spf::Union{Nothing, Real, AbstractVector{<:Real}}
+    )
     M = n_features(prob)
     N = n_units(prob)
     if spf isa AbstractVector
@@ -121,7 +123,7 @@ function _calibrate_spf(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
             continue
         end
         # Collect (unit_cost / a_ij, a_ij) for available/locked_in units covering feature j.
-        pairs_j = Tuple{Float64,Float64}[]
+        pairs_j = Tuple{Float64, Float64}[]
         for idx in nzrange(A, j)
             i = rows[idx]
             prob.status[i] === :locked_out && continue
@@ -131,10 +133,10 @@ function _calibrate_spf(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
             push!(pairs_j, (ci / aij, aij))
         end
         if isempty(pairs_j)
-            out[j] = mult * 10.0 * base_cost / max(lj, 1e-9)
+            out[j] = mult * 10.0 * base_cost / max(lj, 1.0e-9)
             continue
         end
-        sort!(pairs_j; by=first)
+        sort!(pairs_j; by = first)
         acc = 0.0
         marginal = pairs_j[end][1]
         for (ratio, aij) in pairs_j
@@ -142,20 +144,22 @@ function _calibrate_spf(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
             marginal = ratio
             acc >= lj && break
         end
-        floor_val = base_cost / max(lj, 1e-9)
+        floor_val = base_cost / max(lj, 1.0e-9)
         out[j] = mult * 4.0 * max(marginal, floor_val) * prob.feature_weights[j]
     end
     return out
 end
 
-function _sa_flip_delta(i::Int, x::BitVector, rep::Vector{Float64},
-                        costs::Vector{Float64}, blm::Float64, perim::Vector{Float64},
-                        b_nbrs::Vector{Vector{Tuple{Int,Float64}}},
-                        cpen::Float64,
-                        in_nbrs::Vector{Vector{Tuple{Int,Float64}}},
-                        out_nbrs::Vector{Vector{Tuple{Int,Float64}}},
-                        unit_feats::Vector{Vector{Tuple{Int,Float64}}},
-                        L::Vector{Float64}, spf_vec::Vector{Float64})
+function _sa_flip_delta(
+        i::Int, x::BitVector, rep::Vector{Float64},
+        costs::Vector{Float64}, blm::Float64, perim::Vector{Float64},
+        b_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        cpen::Float64,
+        in_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        out_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        unit_feats::Vector{Vector{Tuple{Int, Float64}}},
+        L::Vector{Float64}, spf_vec::Vector{Float64}
+    )
     sign = x[i] ? -1.0 : 1.0
     d_cost = sign * costs[i]
 
@@ -193,8 +197,10 @@ function _sa_flip_delta(i::Int, x::BitVector, rep::Vector{Float64},
     return d_cost + blm * d_bound + cpen * d_conn + d_pen
 end
 
-function _sa_apply_flip!(i::Int, x::BitVector, rep::Vector{Float64},
-                         unit_feats::Vector{Vector{Tuple{Int,Float64}}})
+function _sa_apply_flip!(
+        i::Int, x::BitVector, rep::Vector{Float64},
+        unit_feats::Vector{Vector{Tuple{Int, Float64}}}
+    )
     sign = x[i] ? -1.0 : 1.0
     x[i] = !x[i]
     for (j, aij) in unit_feats[i]
@@ -203,9 +209,11 @@ function _sa_apply_flip!(i::Int, x::BitVector, rep::Vector{Float64},
     return nothing
 end
 
-function _sa_total_energy(prob::ConservationProblem, x::BitVector,
-                          A::SparseMatrixCSC{Float64,Int}, L::Vector{Float64},
-                          spf_vec::Vector{Float64})
+function _sa_total_energy(
+        prob::ConservationProblem, x::BitVector,
+        A::SparseMatrixCSC{Float64, Int}, L::Vector{Float64},
+        spf_vec::Vector{Float64}
+    )
     xf = Float64.(x)
     cost = _plan_cost(prob, xf)
     blen = boundary_length(prob, xf)
@@ -219,19 +227,21 @@ function _sa_total_energy(prob::ConservationProblem, x::BitVector,
     return cost + prob.boundary_penalty * blen + prob.connectivity_penalty * cval + pen, rep
 end
 
-function _run_single_sa(prob::ConservationProblem, A::SparseMatrixCSC{Float64,Int},
-                        L::Vector{Float64}, spf_vec::Vector{Float64},
-                        perim::Vector{Float64},
-                        b_nbrs::Vector{Vector{Tuple{Int,Float64}}},
-                        in_nbrs::Vector{Vector{Tuple{Int,Float64}}},
-                        out_nbrs::Vector{Vector{Tuple{Int,Float64}}},
-                        unit_feats::Vector{Vector{Tuple{Int,Float64}}},
-                        available::Vector{Int},
-                        iterations::Int,
-                        t_init::Union{Nothing,Float64},
-                        t_final::Union{Nothing,Float64},
-                        iterative_improvement::Bool,
-                        rng::AbstractRNG)
+function _run_single_sa(
+        prob::ConservationProblem, A::SparseMatrixCSC{Float64, Int},
+        L::Vector{Float64}, spf_vec::Vector{Float64},
+        perim::Vector{Float64},
+        b_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        in_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        out_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        unit_feats::Vector{Vector{Tuple{Int, Float64}}},
+        available::Vector{Int},
+        iterations::Int,
+        t_init::Union{Nothing, Float64},
+        t_final::Union{Nothing, Float64},
+        iterative_improvement::Bool,
+        rng::AbstractRNG
+    )
     N = n_units(prob)
     blm = prob.boundary_penalty
     cpen = prob.connectivity_penalty
@@ -249,8 +259,10 @@ function _run_single_sa(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
     n_avail = length(available)
     if n_avail == 0
         xf = Float64.(x)
-        sol = _build_solution_from_selection(prob, xf, nothing, energy, NaN, :heuristic,
-                                             0.0, :simulated_annealing, MinSetObjective())
+        sol = _build_solution_from_selection(
+            prob, xf, nothing, energy, NaN, :heuristic,
+            0.0, :simulated_annealing, MinSetObjective()
+        )
         return sol, energy
     end
 
@@ -262,13 +274,15 @@ function _run_single_sa(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
         n_samp = min(max(2 * n_avail, 20), 200)
         for _ in 1:n_samp
             i = available[rand(rng, 1:n_avail)]
-            dE = _sa_flip_delta(i, x, rep, costs, blm, perim, b_nbrs, cpen,
-                                in_nbrs, out_nbrs, unit_feats, L, spf_vec)
+            dE = _sa_flip_delta(
+                i, x, rep, costs, blm, perim, b_nbrs, cpen,
+                in_nbrs, out_nbrs, unit_feats, L, spf_vec
+            )
             sample_sum += abs(dE)
         end
-        max((sample_sum / n_samp) / log(2.0), 1e-3)
+        max((sample_sum / n_samp) / log(2.0), 1.0e-3)
     end
-    Tf = t_final !== nothing ? t_final : max(1e-4 * T0, 1e-9)
+    Tf = t_final !== nothing ? t_final : max(1.0e-4 * T0, 1.0e-9)
     ratio = Tf / T0
 
     best_x = copy(x)
@@ -277,8 +291,10 @@ function _run_single_sa(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
     for step in 1:iterations
         T = T0 * ratio^((step - 1) / max(iterations - 1, 1))
         i = available[rand(rng, 1:n_avail)]
-        dE = _sa_flip_delta(i, x, rep, costs, blm, perim, b_nbrs, cpen,
-                            in_nbrs, out_nbrs, unit_feats, L, spf_vec)
+        dE = _sa_flip_delta(
+            i, x, rep, costs, blm, perim, b_nbrs, cpen,
+            in_nbrs, out_nbrs, unit_feats, L, spf_vec
+        )
         if dE <= 0.0 || rand(rng) < exp(-dE / T)
             _sa_apply_flip!(i, x, rep, unit_feats)
             energy += dE
@@ -299,9 +315,11 @@ function _run_single_sa(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
             improved = false
             passes += 1
             for i in available
-                dE = _sa_flip_delta(i, x, rep, costs, blm, perim, b_nbrs, cpen,
-                                    in_nbrs, out_nbrs, unit_feats, L, spf_vec)
-                if dE < -1e-10
+                dE = _sa_flip_delta(
+                    i, x, rep, costs, blm, perim, b_nbrs, cpen,
+                    in_nbrs, out_nbrs, unit_feats, L, spf_vec
+                )
+                if dE < -1.0e-10
                     _sa_apply_flip!(i, x, rep, unit_feats)
                     energy += dE
                     improved = true
@@ -313,9 +331,11 @@ function _run_single_sa(prob::ConservationProblem, A::SparseMatrixCSC{Float64,In
     energy, _ = _sa_total_energy(prob, x, A, L, spf_vec)
     xf = Float64.(x)
     obj = _plan_cost(prob, xf) + blm * boundary_length(prob, xf) +
-          cpen * connectivity_penalty_value(prob, xf)
-    sol = _build_solution_from_selection(prob, xf, nothing, obj, NaN, :heuristic, 0.0,
-                                         :simulated_annealing, MinSetObjective())
+        cpen * connectivity_penalty_value(prob, xf)
+    sol = _build_solution_from_selection(
+        prob, xf, nothing, obj, NaN, :heuristic, 0.0,
+        :simulated_annealing, MinSetObjective()
+    )
     return sol, energy
 end
 
@@ -345,14 +365,16 @@ updates, geometric cooling, and optional 1-opt iterative improvement polish. Ret
 [`SimulatedAnnealingResult`](@ref) containing the best plan, all restart solutions, and
 the Marxan summed-solution `selection_frequency`.
 """
-function solve_simulated_annealing(prob::ConservationProblem;
-                                   iterations::Integer=10_000,
-                                   restarts::Integer=10,
-                                   spf::Union{Nothing,Real,AbstractVector{<:Real}}=nothing,
-                                   initial_temp::Union{Nothing,Real}=nothing,
-                                   final_temp::Union{Nothing,Real}=nothing,
-                                   iterative_improvement::Bool=true,
-                                   seed::Integer=42)
+function solve_simulated_annealing(
+        prob::ConservationProblem;
+        iterations::Integer = 10_000,
+        restarts::Integer = 10,
+        spf::Union{Nothing, Real, AbstractVector{<:Real}} = nothing,
+        initial_temp::Union{Nothing, Real} = nothing,
+        final_temp::Union{Nothing, Real} = nothing,
+        iterative_improvement::Bool = true,
+        seed::Integer = 42
+    )
     prob.zones === nothing ||
         throw(PlanSpecificationError("solve_simulated_annealing supports single-zone problems only"))
     prob.targets === nothing &&
@@ -385,15 +407,19 @@ function solve_simulated_annealing(prob::ConservationProblem;
         r_seed = rand(rng, UInt64)
         sub_rng = Xoshiro(r_seed)
         r_t = @elapsed begin
-            s_r, e_r = _run_single_sa(prob, A, L, spf_vec, perim, b_nbrs, in_nbrs, out_nbrs,
-                                      unit_feats, available, Int(iterations), t0, tf,
-                                      iterative_improvement, sub_rng)
+            s_r, e_r = _run_single_sa(
+                prob, A, L, spf_vec, perim, b_nbrs, in_nbrs, out_nbrs,
+                unit_feats, available, Int(iterations), t0, tf,
+                iterative_improvement, sub_rng
+            )
         end
-        sols[r] = ConservationSolution(s_r.selected, s_r.zone_allocation,
-                                       s_r.objective_value, s_r.cost, s_r.boundary_length,
-                                       s_r.connectivity_penalty, s_r.feature_representation,
-                                       s_r.targets_met, s_r.mip_gap, s_r.status, r_t,
-                                       s_r.method, s_r.problem, s_r.objective)
+        sols[r] = ConservationSolution(
+            s_r.selected, s_r.zone_allocation,
+            s_r.objective_value, s_r.cost, s_r.boundary_length,
+            s_r.connectivity_penalty, s_r.feature_representation,
+            s_r.targets_met, s_r.mip_gap, s_r.status, r_t,
+            s_r.method, s_r.problem, s_r.objective
+        )
         energies[r] = e_r
         freq .+= s_r.selected
     end
@@ -416,12 +442,16 @@ function solve_simulated_annealing(prob::ConservationProblem;
 
     total_time = time() - t_start
     b = sols[best_idx]
-    best_sol = ConservationSolution(b.selected, b.zone_allocation, b.objective_value,
-                                    b.cost, b.boundary_length, b.connectivity_penalty,
-                                    b.feature_representation, b.targets_met, b.mip_gap,
-                                    b.status, total_time, b.method, b.problem, b.objective)
-    return SimulatedAnnealingResult(best_sol, sols, freq, energies, Int(restarts),
-                                    Int(iterations))
+    best_sol = ConservationSolution(
+        b.selected, b.zone_allocation, b.objective_value,
+        b.cost, b.boundary_length, b.connectivity_penalty,
+        b.feature_representation, b.targets_met, b.mip_gap,
+        b.status, total_time, b.method, b.problem, b.objective
+    )
+    return SimulatedAnnealingResult(
+        best_sol, sols, freq, energies, Int(restarts),
+        Int(iterations)
+    )
 end
 
 # ==============================================================================
@@ -490,10 +520,12 @@ When `edge_penalty > 0` and `prob.boundary_matrix !== nothing`, `δ_i` is scaled
 retaining compact interior cores longer than fragmented edge units. Locked-out units are
 removed first; locked-in units are removed last (highest priority).
 """
-function zonation_ranking(prob::ConservationProblem;
-                          rule::Symbol=:caz,
-                          use_cost::Bool=true,
-                          edge_penalty::Real=0.0)
+function zonation_ranking(
+        prob::ConservationProblem;
+        rule::Symbol = :caz,
+        use_cost::Bool = true,
+        edge_penalty::Real = 0.0
+    )
     prob.zones === nothing ||
         throw(PlanSpecificationError("zonation_ranking supports single-zone problems only"))
     rule in (:caz, :abf) ||
@@ -573,7 +605,7 @@ function zonation_ranking(prob::ConservationProblem;
             end
             delta = if use_cost
                 costs[i] > 0.0 ? raw_loss / costs[i] :
-                (raw_loss > 0.0 ? Inf : 0.0)
+                    (raw_loss > 0.0 ? Inf : 0.0)
             else
                 raw_loss
             end
@@ -649,19 +681,19 @@ function zonation_ranking(prob::ConservationProblem;
         if is_prob
             for j in 1:M
                 p = clamp(R[u, j], 0.0, 1.0)
-                if p >= 1.0 - 1e-15
+                if p >= 1.0 - 1.0e-15
                     acc_certain[j] = true
                 elseif p > 0.0
                     acc_logfail[j] += log1p(-p)
                 end
                 feat_curves[k + 1, j] = acc_certain[j] ? 1.0 :
-                                        clamp(1.0 - exp(acc_logfail[j]), 0.0, 1.0)
+                    clamp(1.0 - exp(acc_logfail[j]), 0.0, 1.0)
             end
         else
             for j in 1:M
                 acc_linear[j] += R[u, j]
                 feat_curves[k + 1, j] = totals[j] > 0.0 ?
-                                        clamp(acc_linear[j] / totals[j], 0.0, 1.0) : 1.0
+                    clamp(acc_linear[j] / totals[j], 0.0, 1.0) : 1.0
             end
         end
         row = @view feat_curves[k + 1, :]
@@ -669,9 +701,11 @@ function zonation_ranking(prob::ConservationProblem;
         min_rep[k + 1] = minimum(row)
     end
 
-    return ZonationResult(copy(prob.unit_names), copy(prob.feature_names), removal_order,
-                          rank, priority, frac_prot, cum_cost, mean_rep, min_rep,
-                          feat_curves, rule)
+    return ZonationResult(
+        copy(prob.unit_names), copy(prob.feature_names), removal_order,
+        rank, priority, frac_prot, cum_cost, mean_rep, min_rep,
+        feat_curves, rule
+    )
 end
 
 """
@@ -682,9 +716,11 @@ Extract a binary [`ConservationSolution`](@ref) from a [`ZonationResult`](@ref) 
 either the top `fraction ∈ [0, 1]` of planning units or the highest-priority prefix whose
 cumulative cost fits within `budget`. Exactly one of `fraction` or `budget` must be given.
 """
-function zonation_plan(prob::ConservationProblem, z::ZonationResult;
-                       fraction::Union{Nothing,Real}=nothing,
-                       budget::Union{Nothing,Real}=nothing)
+function zonation_plan(
+        prob::ConservationProblem, z::ZonationResult;
+        fraction::Union{Nothing, Real} = nothing,
+        budget::Union{Nothing, Real} = nothing
+    )
     (fraction === nothing) != (budget === nothing) ||
         throw(ArgumentError("provide exactly one of `fraction` or `budget`"))
     N = n_units(prob)
@@ -717,7 +753,7 @@ function zonation_plan(prob::ConservationProblem, z::ZonationResult;
         for idx in 1:N
             u = z.removal_order[N - idx + 1]
             (x[u] > 0.5 || prob.status[u] === :locked_out) && continue
-            if spent + prob.costs[u] <= b + 1e-12
+            if spent + prob.costs[u] <= b + 1.0e-12
                 x[u] = 1.0
                 spent += prob.costs[u]
             end
@@ -727,8 +763,10 @@ function zonation_plan(prob::ConservationProblem, z::ZonationResult;
     blen = boundary_length(prob, x)
     cval = connectivity_penalty_value(prob, x)
     obj = cost + prob.boundary_penalty * blen + prob.connectivity_penalty * cval
-    return _build_solution_from_selection(prob, x, nothing, obj, NaN, :heuristic, 0.0,
-                                          :zonation, nothing)
+    return _build_solution_from_selection(
+        prob, x, nothing, obj, NaN, :heuristic, 0.0,
+        :zonation, nothing
+    )
 end
 
 # ==============================================================================
@@ -756,8 +794,10 @@ deterministic targets (or total weighted feature representation per unit cost wh
 `prob.targets === nothing` and `budget` is specified). Stops once every target is satisfied
 or no remaining affordable unit improves coverage.
 """
-function solve_greedy(prob::ConservationProblem;
-                      budget::Union{Nothing,Real}=nothing)
+function solve_greedy(
+        prob::ConservationProblem;
+        budget::Union{Nothing, Real} = nothing
+    )
     prob.zones === nothing ||
         throw(PlanSpecificationError("solve_greedy supports single-zone problems only"))
     if prob.targets === nothing && budget === nothing
@@ -780,8 +820,8 @@ function solve_greedy(prob::ConservationProblem;
 
     has_targets = prob.targets !== nothing
     A, L = has_targets ?
-           _effective_linear_system(prob, Matrix{Float64}(prob.representation)) :
-           (prob.representation, zeros(Float64, M))
+        _effective_linear_system(prob, Matrix{Float64}(prob.representation)) :
+        (prob.representation, zeros(Float64, M))
     unit_feats = _extract_unit_features(A)
 
     selected = falses(N)
@@ -801,7 +841,7 @@ function solve_greedy(prob::ConservationProblem;
         if has_targets
             all_met = true
             for j in 1:M
-                if rep[j] + 1e-12 * max(1.0, L[j]) < L[j]
+                if rep[j] + 1.0e-12 * max(1.0, L[j]) < L[j]
                     all_met = false
                     break
                 end
@@ -813,12 +853,12 @@ function solve_greedy(prob::ConservationProblem;
         best_score = 0.0
         for i in 1:N
             (selected[i] || prob.status[i] !== :available) && continue
-            spent + costs[i] <= b_limit + 1e-12 || continue
+            spent + costs[i] <= b_limit + 1.0e-12 || continue
             gain = 0.0
             if has_targets
                 for (j, aij) in unit_feats[i]
                     rem_j = L[j] - rep[j]
-                    rem_j > 1e-12 * max(1.0, L[j]) || continue
+                    rem_j > 1.0e-12 * max(1.0, L[j]) || continue
                     gain += fw[j] * (min(aij, rem_j) / L[j])
                 end
             else
@@ -844,9 +884,11 @@ function solve_greedy(prob::ConservationProblem;
     elapsed = time() - t_start
     xf = Float64.(selected)
     obj = _plan_cost(prob, xf) + prob.boundary_penalty * boundary_length(prob, xf) +
-          prob.connectivity_penalty * connectivity_penalty_value(prob, xf)
-    return _build_solution_from_selection(prob, xf, nothing, obj, NaN, :heuristic, elapsed,
-                                          :greedy,
-                                          has_targets ? MinSetObjective() :
-                                          MaxUtilityObjective(b_limit))
+        prob.connectivity_penalty * connectivity_penalty_value(prob, xf)
+    return _build_solution_from_selection(
+        prob, xf, nothing, obj, NaN, :heuristic, elapsed,
+        :greedy,
+        has_targets ? MinSetObjective() :
+            MaxUtilityObjective(b_limit)
+    )
 end

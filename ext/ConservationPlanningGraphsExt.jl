@@ -1,7 +1,7 @@
 module ConservationPlanningGraphsExt
 
 using ConservationPlanning: ConservationPlanning, ConservationSolution,
-                            PlanSpecificationError, river_connectivity_matrix
+    PlanSpecificationError, river_connectivity_matrix
 using Graphs: Graphs
 using SparseArrays: SparseMatrixCSC, sparse
 
@@ -16,15 +16,17 @@ function _edge_weight_value(edge_weights, u::Int, v::Int)
     end
 end
 
-function ConservationPlanning.boundary_matrix_from_graph(g::Graphs.AbstractGraph;
-                                                         edge_weights=nothing,
-                                                         external_boundary=nothing)
+function ConservationPlanning.boundary_matrix_from_graph(
+        g::Graphs.AbstractGraph;
+        edge_weights = nothing,
+        external_boundary = nothing
+    )
     N = Graphs.nv(g)
     N >= 1 || throw(PlanSpecificationError("graph must have at least one vertex"))
     I_idx = Int[]
     J_idx = Int[]
     V_val = Float64[]
-    seen = Set{Tuple{Int,Int}}()
+    seen = Set{Tuple{Int, Int}}()
     for e in Graphs.edges(g)
         u = Int(Graphs.src(e))
         v = Int(Graphs.dst(e))
@@ -61,17 +63,19 @@ function ConservationPlanning.boundary_matrix_from_graph(g::Graphs.AbstractGraph
     return sparse(I_idx, J_idx, V_val, N, N)
 end
 
-function ConservationPlanning.upstream_connectivity_matrix(dag::Graphs.AbstractGraph;
-                                                           edge_weights=nothing,
-                                                           transitive::Bool=true,
-                                                           decay::Real=1.0)
+function ConservationPlanning.upstream_connectivity_matrix(
+        dag::Graphs.AbstractGraph;
+        edge_weights = nothing,
+        transitive::Bool = true,
+        decay::Real = 1.0
+    )
     Graphs.is_directed(dag) ||
         throw(PlanSpecificationError("upstream_connectivity_matrix requires a directed graph"))
     Graphs.is_cyclic(dag) &&
         throw(PlanSpecificationError("upstream_connectivity_matrix requires an acyclic river network (DAG)"))
     N = Graphs.nv(dag)
     N >= 1 || throw(PlanSpecificationError("graph must have at least one vertex"))
-    edges_vec = Tuple{Int,Int,Float64}[]
+    edges_vec = Tuple{Int, Int, Float64}[]
     for e in Graphs.edges(dag)
         u = Int(Graphs.src(e))
         v = Int(Graphs.dst(e))
@@ -81,35 +85,45 @@ function ConservationPlanning.upstream_connectivity_matrix(dag::Graphs.AbstractG
     return river_connectivity_matrix(edges_vec, N; transitive, decay)
 end
 
-function ConservationPlanning.connected_reserve_components(g::Graphs.AbstractGraph,
-                                                           plan::Union{ConservationSolution,
-                                                                       AbstractVector{<:Real},
-                                                                       BitVector})
+function ConservationPlanning.connected_reserve_components(
+        g::Graphs.AbstractGraph,
+        plan::Union{
+            ConservationSolution,
+            AbstractVector{<:Real},
+            BitVector,
+        }
+    )
     N = Graphs.nv(g)
     mask = plan isa ConservationSolution ? plan.selected : plan
     length(mask) == N ||
         throw(ArgumentError("plan length $(length(mask)) must match nv(g) = $N"))
     sel = Int[i for i in 1:N if mask[i] > 0.5]
     if isempty(sel)
-        return (; n_components=0, components=Vector{Int}[], component_sizes=Int[],
-                largest_component_fraction=0.0, isolated_units=Int[])
+        return (;
+            n_components = 0, components = Vector{Int}[], component_sizes = Int[],
+            largest_component_fraction = 0.0, isolated_units = Int[],
+        )
     end
     sg, vmap = Graphs.induced_subgraph(g, sel)
     raw = Graphs.is_directed(sg) ? Graphs.weakly_connected_components(sg) :
-          Graphs.connected_components(sg)
+        Graphs.connected_components(sg)
     comps = Vector{Int}[sort!(Int[vmap[v] for v in c]) for c in raw]
-    sort!(comps; by=c -> (-length(c), first(c)))
+    sort!(comps; by = c -> (-length(c), first(c)))
     sizes = Int[length(c) for c in comps]
     iso = Int[c[1] for c in comps if length(c) == 1]
-    return (; n_components=length(comps), components=comps, component_sizes=sizes,
-            largest_component_fraction=maximum(sizes) / length(sel),
-            isolated_units=iso)
+    return (;
+        n_components = length(comps), components = comps, component_sizes = sizes,
+        largest_component_fraction = maximum(sizes) / length(sel),
+        isolated_units = iso,
+    )
 end
 
-function ConservationPlanning.shortest_corridor_weights(g::Graphs.AbstractGraph;
-                                                        edge_weights=nothing,
-                                                        decay::Real=0.5,
-                                                        max_distance::Union{Nothing,Real}=nothing)
+function ConservationPlanning.shortest_corridor_weights(
+        g::Graphs.AbstractGraph;
+        edge_weights = nothing,
+        decay::Real = 0.5,
+        max_distance::Union{Nothing, Real} = nothing
+    )
     N = Graphs.nv(g)
     N >= 1 || throw(PlanSpecificationError("graph must have at least one vertex"))
     d_fac = Float64(decay)
@@ -124,7 +138,7 @@ function ConservationPlanning.shortest_corridor_weights(g::Graphs.AbstractGraph;
     V_val = Float64[]
     for i in 1:N
         st = edge_weights === nothing ? Graphs.dijkstra_shortest_paths(g, i) :
-             Graphs.dijkstra_shortest_paths(g, i, edge_weights)
+            Graphs.dijkstra_shortest_paths(g, i, edge_weights)
         dists = st.dists
         for k in 1:N
             k == i && continue

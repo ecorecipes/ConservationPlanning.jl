@@ -15,11 +15,13 @@ evaluated across uncertainty draws via `simulate` and `outcome` (for example ins
 struct ReservePlanAction <: AbstractEcologicalAction
     name::Symbol
     selected::Vector{Float64}
-    zone_allocation::Union{Nothing,Matrix{Float64}}
+    zone_allocation::Union{Nothing, Matrix{Float64}}
 
-    function ReservePlanAction(name::Union{Symbol,AbstractString},
-                               selected::AbstractVector{<:Real};
-                               zone_allocation::Union{Nothing,AbstractMatrix{<:Real}}=nothing)
+    function ReservePlanAction(
+            name::Union{Symbol, AbstractString},
+            selected::AbstractVector{<:Real};
+            zone_allocation::Union{Nothing, AbstractMatrix{<:Real}} = nothing
+        )
         sel = Float64[clamp(Float64(v), 0.0, 1.0) for v in selected]
         isempty(sel) &&
             throw(ArgumentError("ReservePlanAction requires at least one planning unit"))
@@ -31,8 +33,8 @@ struct ReservePlanAction <: AbstractEcologicalAction
     end
 end
 
-function ReservePlanAction(name::Union{Symbol,AbstractString}, sol::ConservationSolution)
-    return ReservePlanAction(name, sol.selected; zone_allocation=sol.zone_allocation)
+function ReservePlanAction(name::Union{Symbol, AbstractString}, sol::ConservationSolution)
+    return ReservePlanAction(name, sol.selected; zone_allocation = sol.zone_allocation)
 end
 
 function ReservePlanAction(sol::ConservationSolution)
@@ -51,15 +53,25 @@ struct PlannedConservationProblem
     problem::ConservationProblem
     action::ReservePlanAction
 
-    function PlannedConservationProblem(problem::ConservationProblem,
-                                        action::ReservePlanAction)
+    function PlannedConservationProblem(
+            problem::ConservationProblem,
+            action::ReservePlanAction
+        )
         length(action.selected) == n_units(problem) ||
-            throw(PlanSpecificationError("ReservePlanAction has $(length(action.selected)) " *
-                                         "units for problem with $(n_units(problem)) units"))
+            throw(
+            PlanSpecificationError(
+                "ReservePlanAction has $(length(action.selected)) " *
+                    "units for problem with $(n_units(problem)) units"
+            )
+        )
         if action.zone_allocation !== nothing &&
-           size(action.zone_allocation, 2) != n_zones(problem)
-            throw(PlanSpecificationError("ReservePlanAction has $(size(action.zone_allocation, 2)) " *
-                                         "zones for problem with $(n_zones(problem)) zones"))
+                size(action.zone_allocation, 2) != n_zones(problem)
+            throw(
+                PlanSpecificationError(
+                    "ReservePlanAction has $(size(action.zone_allocation, 2)) " *
+                        "zones for problem with $(n_zones(problem)) zones"
+                )
+            )
         end
         return new(problem, action)
     end
@@ -72,7 +84,7 @@ function with_parameters(prob::ConservationProblem, scenario_idx::Integer)
     S = n_scenarios(prob)
     (1 <= scenario_idx <= S) ||
         throw(ArgumentError("scenario index $scenario_idx out of range 1:$S"))
-    return _rebuild_problem(prob; representation=prob.scenarios[Int(scenario_idx)])
+    return _rebuild_problem(prob; representation = prob.scenarios[Int(scenario_idx)])
 end
 
 function with_parameters(prob::ConservationProblem, scenario_name::Symbol)
@@ -81,7 +93,7 @@ function with_parameters(prob::ConservationProblem, scenario_name::Symbol)
     idx = findfirst(==(scenario_name), prob.scenario_names)
     idx === nothing &&
         throw(ArgumentError("unknown scenario :$scenario_name; available $(prob.scenario_names)"))
-    return _rebuild_problem(prob; representation=prob.scenarios[idx])
+    return _rebuild_problem(prob; representation = prob.scenarios[idx])
 end
 
 function with_parameters(prob::ConservationProblem, θ::NamedTuple)
@@ -95,22 +107,22 @@ function with_parameters(prob::ConservationProblem, θ::NamedTuple)
         end
     end
     if haskey(θ, :representation)
-        p = _rebuild_problem(p; representation=θ.representation)
+        p = _rebuild_problem(p; representation = θ.representation)
     end
     if haskey(θ, :representation_multiplier)
         mult = Float64(θ.representation_multiplier)
         (isfinite(mult) && mult >= 0.0) ||
             throw(ArgumentError("representation_multiplier must be finite and nonnegative"))
-        p = _rebuild_problem(p; representation=mult .* Matrix{Float64}(p.representation))
+        p = _rebuild_problem(p; representation = mult .* Matrix{Float64}(p.representation))
     end
     if haskey(θ, :costs)
-        p = _rebuild_problem(p; costs=θ.costs)
+        p = _rebuild_problem(p; costs = θ.costs)
     end
     if haskey(θ, :cost_multiplier)
         cm = Float64(θ.cost_multiplier)
         (isfinite(cm) && cm >= 0.0) ||
             throw(ArgumentError("cost_multiplier must be finite and nonnegative"))
-        p = _rebuild_problem(p; costs=cm .* p.costs)
+        p = _rebuild_problem(p; costs = cm .* p.costs)
     end
     return p
 end
@@ -127,13 +139,17 @@ end
 function apply_action(prob::ConservationProblem, ::NoIntervention)
     x0 = Float64[st === :locked_in ? 1.0 : 0.0 for st in prob.status]
     za = prob.zones === nothing ? nothing : zeros(Float64, n_units(prob), n_zones(prob))
-    return PlannedConservationProblem(prob,
-                                      ReservePlanAction(:no_intervention, x0;
-                                                        zone_allocation=za))
+    return PlannedConservationProblem(
+        prob,
+        ReservePlanAction(
+            :no_intervention, x0;
+            zone_allocation = za
+        )
+    )
 end
 
 # simulate: evaluate a planned conservation problem deterministically (ignores rng).
-function simulate(pp::PlannedConservationProblem; rng::AbstractRNG=Random.default_rng())
+function simulate(pp::PlannedConservationProblem; rng::AbstractRNG = Random.default_rng())
     _ = rng
     prob = pp.problem
     act = pp.action
@@ -142,13 +158,15 @@ function simulate(pp::PlannedConservationProblem; rng::AbstractRNG=Random.defaul
     cost = X === nothing ? _plan_cost(prob, x) : _plan_cost(prob, X)
     blen = X === nothing ? boundary_length(prob, x) : boundary_length(prob, X)
     cpen = X === nothing ? connectivity_penalty_value(prob, x) :
-           connectivity_penalty_value(prob, X)
+        connectivity_penalty_value(prob, X)
     obj = cost + prob.boundary_penalty * blen + prob.connectivity_penalty * cpen
-    return _build_solution_from_selection(prob, copy(x), X === nothing ? nothing : copy(X),
-                                          obj, 0.0, :evaluated, 0.0, :evaluated, nothing)
+    return _build_solution_from_selection(
+        prob, copy(x), X === nothing ? nothing : copy(X),
+        obj, 0.0, :evaluated, 0.0, :evaluated, nothing
+    )
 end
 
-function simulate(prob::ConservationProblem; rng::AbstractRNG=Random.default_rng())
+function simulate(prob::ConservationProblem; rng::AbstractRNG = Random.default_rng())
     return simulate(apply_action(prob, no_intervention); rng)
 end
 
@@ -174,19 +192,21 @@ function outcome(sol::ConservationSolution)
         end
         mean_sf /= M
     end
-    return (; cost=sol.cost, boundary_length=sol.boundary_length,
-            connectivity_penalty=sol.connectivity_penalty,
-            n_selected=sum(sol.selected), targets_met=n_met,
-            fraction_targets_met=frac_met, weighted_representation=weighted_rep,
-            weighted_shortfall=weighted_sf, mean_shortfall=mean_sf, max_shortfall=max_sf)
+    return (;
+        cost = sol.cost, boundary_length = sol.boundary_length,
+        connectivity_penalty = sol.connectivity_penalty,
+        n_selected = sum(sol.selected), targets_met = n_met,
+        fraction_targets_met = frac_met, weighted_representation = weighted_rep,
+        weighted_shortfall = weighted_sf, mean_shortfall = mean_sf, max_shortfall = max_sf,
+    )
 end
 
 # parameter_draws & draw_weights: expose scenario ensembles to DecisionAnalysis.SampleBelief.
 function parameter_draws(prob::ConservationProblem)
     if prob.scenarios === nothing
-        return (; scenario=Symbol[:nominal])
+        return (; scenario = Symbol[:nominal])
     end
-    return (; scenario=copy(prob.scenario_names))
+    return (; scenario = copy(prob.scenario_names))
 end
 
 function draw_weights(prob::ConservationProblem)

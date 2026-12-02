@@ -24,56 +24,56 @@ scenario-uncertainty decision analysis and pre-acquisition survey value of infor
 module ConservationPlanning
 
 import EcologicalInterfaces: with_parameters, apply_action, simulate, outcome,
-                             parameter_draws, draw_weights, AbstractEcologicalAction,
-                             NoIntervention, no_intervention
+    parameter_draws, draw_weights, AbstractEcologicalAction,
+    NoIntervention, no_intervention
 using JuMP: JuMP
 using LinearAlgebra: I, dot
 using Logging: @warn
 using Random: Random, AbstractRNG, Xoshiro
 using SparseArrays: SparseMatrixCSC, blockdiag, dropzeros!, findnz, nonzeros, nzrange,
-                    rowvals, sparse, spzeros
+    rowvals, sparse, spzeros
 using Statistics: mean
 using Tables: Tables
 
 # Exceptions
 export ConservationPlanningError, InfeasiblePlanError, PlanSpecificationError,
-       MissingConservationExtensionError
+    MissingConservationExtensionError
 
 # Problem specification, targets, zones, and spatial matrix helpers
 export AbstractTarget, RelativeTarget, AbsoluteTarget, ProbabilisticCoverageTarget,
-       ZoneSpec, ConservationProblem, n_units, n_features, n_zones, n_scenarios,
-       feature_totals, resolve_targets, grid_boundary_matrix, river_connectivity_matrix,
-       lock_in, lock_out, with_targets, with_boundary_penalty, with_connectivity_penalty,
-       with_scenarios, with_zones, boundary_length, connectivity_penalty_value,
-       feature_representation, persistence_probability
+    ZoneSpec, ConservationProblem, n_units, n_features, n_zones, n_scenarios,
+    feature_totals, resolve_targets, grid_boundary_matrix, river_connectivity_matrix,
+    lock_in, lock_out, with_targets, with_boundary_penalty, with_connectivity_penalty,
+    with_scenarios, with_zones, boundary_length, connectivity_penalty_value,
+    feature_representation, persistence_probability
 
 # Objectives, solver-agnostic JuMP programmes, and solutions
 export AbstractConservationObjective, MinSetObjective, MaxCoverageObjective,
-       MinShortfallObjective, MinLargestShortfallObjective, MaxUtilityObjective,
-       CVaRPortfolioObjective, RobustMinShortfallObjective,
-       ConservationProgram, ConservationSolution, build_program, solve_plan,
-       calibrate_blm
+    MinShortfallObjective, MinLargestShortfallObjective, MaxUtilityObjective,
+    CVaRPortfolioObjective, RobustMinShortfallObjective,
+    ConservationProgram, ConservationSolution, build_program, solve_plan,
+    calibrate_blm
 
 # Solver-free pure-Julia heuristics
 export SimulatedAnnealingResult, solve_simulated_annealing,
-       ZonationResult, zonation_ranking, zonation_plan, solve_greedy
+    ZonationResult, zonation_ranking, zonation_plan, solve_greedy
 
 # Evaluation, irreplaceability, frontiers, and open-region composition
 export FerrierResult, ferrier_irreplaceability,
-       ReplacementCostResult, replacement_cost_irreplaceability,
-       BudgetFrontier, pareto_frontier_budget, BLMFrontier, pareto_frontier_blm,
-       OpenConservationRegion, glue_regions, convolve_pareto_frontiers,
-       FeatureSummaryTable, feature_summary, plan_summary
+    ReplacementCostResult, replacement_cost_irreplaceability,
+    BudgetFrontier, pareto_frontier_budget, BLMFrontier, pareto_frontier_blm,
+    OpenConservationRegion, glue_regions, convolve_pareto_frontiers,
+    FeatureSummaryTable, feature_summary, plan_summary
 
 # EcologicalInterfaces adapter types & re-exported verbs
 export ReservePlanAction, PlannedConservationProblem,
-       with_parameters, apply_action, simulate, outcome, parameter_draws, draw_weights,
-       AbstractEcologicalAction, NoIntervention, no_intervention
+    with_parameters, apply_action, simulate, outcome, parameter_draws, draw_weights,
+    AbstractEcologicalAction, NoIntervention, no_intervention
 
 # Weak-dependency extension entry points
 export boundary_matrix_from_graph, upstream_connectivity_matrix,
-       connected_reserve_components, shortest_corridor_weights,
-       portfolio_decision_problem, parcel_survey_voi, optimality_coarsening_bound
+    connected_reserve_components, shortest_corridor_weights,
+    portfolio_decision_problem, parcel_survey_voi, optimality_coarsening_bound
 
 include("errors.jl")
 include("problem.jl")

@@ -78,8 +78,12 @@ Requires `DecisionAnalysis` (`using DecisionAnalysis`). Built-in `utility` symbo
 `:weighted_representation`, `:targets_met`, or any callable `f(sol) -> Real`.
 """
 function portfolio_decision_problem(args...; kwargs...)
-    return throw(MissingConservationExtensionError(:portfolio_decision_problem,
-                                                   :DecisionAnalysis))
+    return throw(
+        MissingConservationExtensionError(
+            :portfolio_decision_problem,
+            :DecisionAnalysis
+        )
+    )
 end
 
 """
@@ -118,6 +122,10 @@ Requires `ResilienceCore` (`using ResilienceCore`). Equivalent to calling
 `ResilienceCore.coarsening_bound` directly on [`ConservationSolution`](@ref).
 """
 function optimality_coarsening_bound(args...; kwargs...)
-    return throw(MissingConservationExtensionError(:optimality_coarsening_bound,
-                                                   :ResilienceCore))
+    return throw(
+        MissingConservationExtensionError(
+            :optimality_coarsening_bound,
+            :ResilienceCore
+        )
+    )
 end

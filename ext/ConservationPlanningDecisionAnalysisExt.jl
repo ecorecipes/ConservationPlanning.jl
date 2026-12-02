@@ -1,22 +1,24 @@
 module ConservationPlanningDecisionAnalysisExt
 
 using ConservationPlanning: ConservationPlanning, AbsoluteTarget, ConservationProblem,
-                            ConservationSolution, PlanSpecificationError,
-                            ProbabilisticCoverageTarget, RelativeTarget, ReservePlanAction,
-                            apply_action, feature_representation, n_features, n_scenarios,
-                            n_units, resolve_targets, simulate, with_parameters,
-                            with_targets
+    ConservationSolution, PlanSpecificationError,
+    ProbabilisticCoverageTarget, RelativeTarget, ReservePlanAction,
+    apply_action, feature_representation, n_features, n_scenarios,
+    n_units, resolve_targets, simulate, with_parameters,
+    with_targets
 using DecisionAnalysis: DecisionAnalysis
 using LinearAlgebra: dot
 
 function _normalise_plan_pairs(plans)
     if plans isa NamedTuple
-        return Pair{Symbol,ConservationSolution}[Symbol(k) => v for (k, v) in pairs(plans)]
+        return Pair{Symbol, ConservationSolution}[Symbol(k) => v for (k, v) in pairs(plans)]
     elseif plans isa AbstractVector{ConservationSolution}
-        return Pair{Symbol,ConservationSolution}[Symbol(:plan_, i) => s
-                                                 for (i, s) in enumerate(plans)]
+        return Pair{Symbol, ConservationSolution}[
+            Symbol(:plan_, i) => s
+                for (i, s) in enumerate(plans)
+        ]
     else
-        out = Pair{Symbol,ConservationSolution}[]
+        out = Pair{Symbol, ConservationSolution}[]
         for item in plans
             item isa Pair ||
                 throw(ArgumentError("plans must be a vector of `name => ConservationSolution` pairs, a NamedTuple, or a Vector{ConservationSolution}"))
@@ -26,8 +28,10 @@ function _normalise_plan_pairs(plans)
     end
 end
 
-function _scenario_shortfall_loss(prob::ConservationProblem, sc_mat::Matrix{Float64},
-                                  x::Vector{Float64}, relative::Bool)
+function _scenario_shortfall_loss(
+        prob::ConservationProblem, sc_mat::Matrix{Float64},
+        x::Vector{Float64}, relative::Bool
+    )
     A_sc, L_sc = ConservationPlanning._effective_linear_system(prob, sc_mat)
     rep = Vector{Float64}(transpose(A_sc) * x)
     M = n_features(prob)
@@ -42,12 +46,16 @@ function _scenario_shortfall_loss(prob::ConservationProblem, sc_mat::Matrix{Floa
     return loss
 end
 
-function ConservationPlanning.portfolio_decision_problem(prob::ConservationProblem, plans;
-                                                         utility::Union{Symbol,Function}=:neg_shortfall,
-                                                         relative::Bool=true,
-                                                         belief=nothing,
-                                                         baseline::Union{Nothing,Symbol,
-                                                                         AbstractString}=nothing)
+function ConservationPlanning.portfolio_decision_problem(
+        prob::ConservationProblem, plans;
+        utility::Union{Symbol, Function} = :neg_shortfall,
+        relative::Bool = true,
+        belief = nothing,
+        baseline::Union{
+            Nothing, Symbol,
+            AbstractString,
+        } = nothing
+    )
     prob.scenarios !== nothing ||
         throw(PlanSpecificationError("portfolio_decision_problem requires prob.scenarios; attach them with `with_scenarios`"))
     prob.zones === nothing ||
@@ -89,25 +97,37 @@ function ConservationPlanning.portfolio_decision_problem(prob::ConservationProbl
             elseif utility === :targets_met
                 prob.targets === nothing &&
                     throw(PlanSpecificationError("utility = :targets_met requires targets on prob"))
-                sim_sol = simulate(apply_action(p_s,
-                                                ReservePlanAction(action_names[a], sol_a)))
+                sim_sol = simulate(
+                    apply_action(
+                        p_s,
+                        ReservePlanAction(action_names[a], sol_a)
+                    )
+                )
                 Q[a, s] = Float64(count(sim_sol.targets_met))
             elseif utility isa Function
-                sim_sol = simulate(apply_action(p_s,
-                                                ReservePlanAction(action_names[a], sol_a)))
+                sim_sol = simulate(
+                    apply_action(
+                        p_s,
+                        ReservePlanAction(action_names[a], sol_a)
+                    )
+                )
                 Q[a, s] = Float64(utility(sim_sol))
             else
-                throw(ArgumentError("utility must be :neg_shortfall, :weighted_representation, " *
-                                    ":targets_met, or a callable f(sol) -> Real, got :$utility"))
+                throw(
+                    ArgumentError(
+                        "utility must be :neg_shortfall, :weighted_representation, " *
+                            ":targets_met, or a callable f(sol) -> Real, got :$utility"
+                    )
+                )
             end
         end
     end
 
     pt = DecisionAnalysis.PayoffTable(action_names, prob.scenario_names, Q)
     bel = belief === nothing ?
-          DecisionAnalysis.FiniteBelief(prob.scenario_names, prob.scenario_weights) : belief
+        DecisionAnalysis.FiniteBelief(prob.scenario_names, prob.scenario_weights) : belief
     base_sym = baseline === nothing ? nothing : Symbol(baseline)
-    return DecisionAnalysis.DecisionProblem(pt, bel; baseline=base_sym)
+    return DecisionAnalysis.DecisionProblem(pt, bel; baseline = base_sym)
 end
 
 function _broadcast_unit_vec(val, N::Int, name::AbstractString)
@@ -119,15 +139,17 @@ function _broadcast_unit_vec(val, N::Int, name::AbstractString)
     return Float64.(val)
 end
 
-function ConservationPlanning.parcel_survey_voi(prob::ConservationProblem;
-                                                feature::Integer=1,
-                                                survey_costs,
-                                                detection_probs,
-                                                false_positive_probs=0.0,
-                                                budget::Union{Nothing,Real}=nothing,
-                                                option::Symbol=:chosen,
-                                                method::Symbol=:exact,
-                                                feature_values=nothing)
+function ConservationPlanning.parcel_survey_voi(
+        prob::ConservationProblem;
+        feature::Integer = 1,
+        survey_costs,
+        detection_probs,
+        false_positive_probs = 0.0,
+        budget::Union{Nothing, Real} = nothing,
+        option::Symbol = :chosen,
+        method::Symbol = :exact,
+        feature_values = nothing
+    )
     prob.zones === nothing ||
         throw(PlanSpecificationError("parcel_survey_voi supports single-zone problems only"))
     M = n_features(prob)
@@ -138,7 +160,7 @@ function ConservationPlanning.parcel_survey_voi(prob::ConservationProblem;
     dp_vec = _broadcast_unit_vec(detection_probs, N, "detection_probs")
     fp_vec = _broadcast_unit_vec(false_positive_probs, N, "false_positive_probs")
     fv_vec = feature_values === nothing ? ones(Float64, N) :
-             _broadcast_unit_vec(feature_values, N, "feature_values")
+        _broadcast_unit_vec(feature_values, N, "feature_values")
 
     avail = Int[i for i in 1:N if prob.status[i] === :available]
     isempty(avail) &&
@@ -159,37 +181,53 @@ function ConservationPlanning.parcel_survey_voi(prob::ConservationProblem;
         fp_i = fp_vec[i]
         (0.0 <= d_i <= 1.0 && 0.0 <= fp_i <= 1.0) ||
             throw(ArgumentError("detection_probs and false_positive_probs must lie in [0, 1]"))
-        pt = DecisionAnalysis.PayoffTable([:none, :protect], [:absent, :present],
-                                          [0.0 0.0; 0.0 fv_vec[i]])
-        dp = DecisionAnalysis.DecisionProblem(pt, [1.0 - p_i, p_i]; baseline=:none)
-        exp = DecisionAnalysis.Experiment([1.0 - fp_i 1.0 - d_i; fp_i d_i];
-                                          signals=[:not_found, :found])
-        u = DecisionAnalysis.survey_or_act(dp, exp; action_costs=[0.0, c_i],
-                                           survey_cost=sc_vec[i])
+        pt = DecisionAnalysis.PayoffTable(
+            [:none, :protect], [:absent, :present],
+            [0.0 0.0; 0.0 fv_vec[i]]
+        )
+        dp = DecisionAnalysis.DecisionProblem(pt, [1.0 - p_i, p_i]; baseline = :none)
+        exp = DecisionAnalysis.Experiment(
+            [1.0 - fp_i 1.0 - d_i; fp_i d_i];
+            signals = [:not_found, :found]
+        )
+        u = DecisionAnalysis.survey_or_act(
+            dp, exp; action_costs = [0.0, c_i],
+            survey_cost = sc_vec[i]
+        )
         results[idx] = u
         choices[idx] = u.choice
     end
 
     avail_names = Symbol[prob.unit_names[i] for i in avail]
-    survey_first = Symbol[avail_names[k]
-                          for k in eachindex(avail) if choices[k] === :survey]
+    survey_first = Symbol[
+        avail_names[k]
+            for k in eachindex(avail) if choices[k] === :survey
+    ]
     act_now = Symbol[avail_names[k] for k in eachindex(avail) if choices[k] === :act_now]
 
     selection = nothing
     never_survey = nothing
     always_survey = nothing
     if budget !== nothing
-        selection = DecisionAnalysis.select_under_budget(results, Float64(budget);
-                                                         option, method)
-        never_survey = DecisionAnalysis.select_under_budget(results, Float64(budget);
-                                                            option=:act_now, method)
-        always_survey = DecisionAnalysis.select_under_budget(results, Float64(budget);
-                                                             option=:survey, method)
+        selection = DecisionAnalysis.select_under_budget(
+            results, Float64(budget);
+            option, method
+        )
+        never_survey = DecisionAnalysis.select_under_budget(
+            results, Float64(budget);
+            option = :act_now, method
+        )
+        always_survey = DecisionAnalysis.select_under_budget(
+            results, Float64(budget);
+            option = :survey, method
+        )
     end
 
-    return (; unit_names=avail_names, available_units=avail, unit_results=results,
-            choices, survey_first_units=survey_first, act_now_units=act_now,
-            selection, never_survey, always_survey)
+    return (;
+        unit_names = avail_names, available_units = avail, unit_results = results,
+        choices, survey_first_units = survey_first, act_now_units = act_now,
+        selection, never_survey, always_survey,
+    )
 end
 
 end # module ConservationPlanningDecisionAnalysisExt

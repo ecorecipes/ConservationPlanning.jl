@@ -31,7 +31,7 @@ struct RelativeTarget <: AbstractTarget
     fractions::Vector{Float64}
     uniform::Bool
 
-    function RelativeTarget(fractions::AbstractVector{<:Real}; uniform::Bool=false)
+    function RelativeTarget(fractions::AbstractVector{<:Real}; uniform::Bool = false)
         isempty(fractions) &&
             throw(PlanSpecificationError("RelativeTarget requires at least one fraction"))
         vals = Vector{Float64}(undef, length(fractions))
@@ -46,7 +46,7 @@ struct RelativeTarget <: AbstractTarget
 end
 
 function RelativeTarget(fraction::Real)
-    return RelativeTarget(Float64[Float64(fraction)]; uniform=true)
+    return RelativeTarget(Float64[Float64(fraction)]; uniform = true)
 end
 
 function Base.:(==)(a::RelativeTarget, b::RelativeTarget)
@@ -65,7 +65,7 @@ struct AbsoluteTarget <: AbstractTarget
     amounts::Vector{Float64}
     uniform::Bool
 
-    function AbsoluteTarget(amounts::AbstractVector{<:Real}; uniform::Bool=false)
+    function AbsoluteTarget(amounts::AbstractVector{<:Real}; uniform::Bool = false)
         isempty(amounts) &&
             throw(PlanSpecificationError("AbsoluteTarget requires at least one amount"))
         vals = Vector{Float64}(undef, length(amounts))
@@ -80,7 +80,7 @@ struct AbsoluteTarget <: AbstractTarget
 end
 
 function AbsoluteTarget(amount::Real)
-    return AbsoluteTarget(Float64[Float64(amount)]; uniform=true)
+    return AbsoluteTarget(Float64[Float64(amount)]; uniform = true)
 end
 
 function Base.:(==)(a::AbsoluteTarget, b::AbsoluteTarget)
@@ -116,8 +116,10 @@ struct ProbabilisticCoverageTarget <: AbstractTarget
     thresholds::Vector{Float64}
     uniform::Bool
 
-    function ProbabilisticCoverageTarget(thresholds::AbstractVector{<:Real};
-                                         uniform::Bool=false)
+    function ProbabilisticCoverageTarget(
+            thresholds::AbstractVector{<:Real};
+            uniform::Bool = false
+        )
         isempty(thresholds) &&
             throw(PlanSpecificationError("ProbabilisticCoverageTarget requires at least one threshold"))
         vals = Vector{Float64}(undef, length(thresholds))
@@ -132,15 +134,17 @@ struct ProbabilisticCoverageTarget <: AbstractTarget
 end
 
 function ProbabilisticCoverageTarget(threshold::Real)
-    return ProbabilisticCoverageTarget(Float64[Float64(threshold)]; uniform=true)
+    return ProbabilisticCoverageTarget(Float64[Float64(threshold)]; uniform = true)
 end
 
 function Base.:(==)(a::ProbabilisticCoverageTarget, b::ProbabilisticCoverageTarget)
     return a.uniform == b.uniform && a.thresholds == b.thresholds
 end
 
-const _TargetUnion = Union{Nothing,RelativeTarget,AbsoluteTarget,
-                           ProbabilisticCoverageTarget}
+const _TargetUnion = Union{
+    Nothing, RelativeTarget, AbsoluteTarget,
+    ProbabilisticCoverageTarget,
+}
 
 # ==============================================================================
 # Multi-zone specification
@@ -171,14 +175,16 @@ Fields:
 struct ZoneSpec
     zone_names::Vector{Symbol}
     costs::Matrix{Float64}
-    contributions::Array{Float64,3}
+    contributions::Array{Float64, 3}
     zone_boundary::Matrix{Float64}
-    locked_zones::Vector{Union{Nothing,Symbol}}
+    locked_zones::Vector{Union{Nothing, Symbol}}
 
-    function ZoneSpec(zone_names::AbstractVector, costs::AbstractMatrix{<:Real},
-                      contributions::AbstractArray{<:Real,3};
-                      zone_boundary::Union{Nothing,AbstractMatrix{<:Real}}=nothing,
-                      locked_zones::Union{Nothing,AbstractVector}=nothing)
+    function ZoneSpec(
+            zone_names::AbstractVector, costs::AbstractMatrix{<:Real},
+            contributions::AbstractArray{<:Real, 3};
+            zone_boundary::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+            locked_zones::Union{Nothing, AbstractVector} = nothing
+        )
         znames = Symbol[Symbol(z) for z in zone_names]
         Z = length(znames)
         Z >= 1 || throw(PlanSpecificationError("ZoneSpec requires at least one zone"))
@@ -191,8 +197,12 @@ struct ZoneSpec
             throw(PlanSpecificationError("costs has $Zc columns for $Z zones"))
         Nc, M, Zk = size(contributions)
         (Nc == N && Zk == Z && M >= 1) ||
-            throw(PlanSpecificationError("contributions has size $(size(contributions)), " *
-                                         "expected ($N, M≥1, $Z)"))
+            throw(
+            PlanSpecificationError(
+                "contributions has size $(size(contributions)), " *
+                    "expected ($N, M≥1, $Z)"
+            )
+        )
         C = Matrix{Float64}(undef, N, Z)
         for idx in eachindex(C)
             v = Float64(costs[idx])
@@ -200,7 +210,7 @@ struct ZoneSpec
                 throw(ArgumentError("zone costs must be finite and nonnegative, got $(costs[idx])"))
             C[idx] = v
         end
-        R = Array{Float64,3}(undef, N, M, Z)
+        R = Array{Float64, 3}(undef, N, M, Z)
         for idx in eachindex(R)
             v = Float64(contributions[idx])
             (isfinite(v) && v >= 0.0) ||
@@ -215,11 +225,11 @@ struct ZoneSpec
             B = Matrix{Float64}(zone_boundary)
             all(x -> isfinite(x) && x >= 0.0, B) ||
                 throw(ArgumentError("zone_boundary entries must be finite and nonnegative"))
-            maximum(abs.(B .- transpose(B))) <= 1e-10 ||
+            maximum(abs.(B .- transpose(B))) <= 1.0e-10 ||
                 throw(PlanSpecificationError("zone_boundary must be symmetric"))
             0.5 .* (B .+ transpose(B))
         end
-        lz = Vector{Union{Nothing,Symbol}}(undef, N)
+        lz = Vector{Union{Nothing, Symbol}}(undef, N)
         if locked_zones === nothing
             fill!(lz, nothing)
         else
@@ -249,22 +259,22 @@ end
 function _validate_boundary_matrix(B::AbstractMatrix{<:Real}, N::Int)
     size(B) == (N, N) ||
         throw(PlanSpecificationError("boundary_matrix must be $N × $N, got $(size(B))"))
-    S = SparseMatrixCSC{Float64,Int}(B)
+    S = SparseMatrixCSC{Float64, Int}(B)
     for v in nonzeros(S)
         (isfinite(v) && v >= 0.0) ||
             throw(ArgumentError("boundary_matrix entries must be finite and nonnegative, got $v"))
     end
     diff_norm = isempty(nonzeros(S)) ? 0.0 :
-                maximum(abs, nonzeros(S - transpose(S)); init=0.0)
-    diff_norm <= 1e-10 ||
+        maximum(abs, nonzeros(S - transpose(S)); init = 0.0)
+    diff_norm <= 1.0e-10 ||
         throw(PlanSpecificationError("boundary_matrix must be symmetric (max asymmetry = $diff_norm)"))
-    return dropzeros!(0.5 .* (S .+ SparseMatrixCSC{Float64,Int}(transpose(S))))
+    return dropzeros!(0.5 .* (S .+ SparseMatrixCSC{Float64, Int}(transpose(S))))
 end
 
 function _validate_connectivity_matrix(W::AbstractMatrix{<:Real}, N::Int)
     size(W) == (N, N) ||
         throw(PlanSpecificationError("connectivity_matrix must be $N × $N, got $(size(W))"))
-    S = SparseMatrixCSC{Float64,Int}(W)
+    S = SparseMatrixCSC{Float64, Int}(W)
     for v in nonzeros(S)
         (isfinite(v) && v >= 0.0) ||
             throw(ArgumentError("connectivity_matrix entries must be finite and nonnegative, got $v"))
@@ -343,34 +353,38 @@ struct ConservationProblem
     costs::Vector{Float64}
     status::Vector{Symbol}
     feature_names::Vector{Symbol}
-    representation::SparseMatrixCSC{Float64,Int}
+    representation::SparseMatrixCSC{Float64, Int}
     feature_weights::Vector{Float64}
     targets::_TargetUnion
-    boundary_matrix::Union{Nothing,SparseMatrixCSC{Float64,Int}}
+    boundary_matrix::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     boundary_penalty::Float64
-    connectivity_matrix::Union{Nothing,SparseMatrixCSC{Float64,Int}}
+    connectivity_matrix::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     connectivity_penalty::Float64
-    zones::Union{Nothing,ZoneSpec}
-    scenarios::Union{Nothing,Vector{Matrix{Float64}}}
+    zones::Union{Nothing, ZoneSpec}
+    scenarios::Union{Nothing, Vector{Matrix{Float64}}}
     scenario_names::Vector{Symbol}
     scenario_weights::Vector{Float64}
 
-    function ConservationProblem(costs::AbstractVector{<:Real},
-                                 representation::AbstractMatrix{<:Real};
-                                 unit_names::Union{Nothing,AbstractVector}=nothing,
-                                 feature_names::Union{Nothing,AbstractVector}=nothing,
-                                 status::Union{Nothing,AbstractVector}=nothing,
-                                 feature_weights::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                                 targets::_TargetUnion=nothing,
-                                 boundary_matrix::Union{Nothing,AbstractMatrix{<:Real}}=nothing,
-                                 boundary_penalty::Real=0.0,
-                                 connectivity_matrix::Union{Nothing,AbstractMatrix{<:Real}}=nothing,
-                                 connectivity_penalty::Real=0.0,
-                                 zones::Union{Nothing,ZoneSpec}=nothing,
-                                 scenarios::Union{Nothing,
-                                                  AbstractVector{<:AbstractMatrix{<:Real}}}=nothing,
-                                 scenario_names::Union{Nothing,AbstractVector}=nothing,
-                                 scenario_weights::Union{Nothing,AbstractVector{<:Real}}=nothing)
+    function ConservationProblem(
+            costs::AbstractVector{<:Real},
+            representation::AbstractMatrix{<:Real};
+            unit_names::Union{Nothing, AbstractVector} = nothing,
+            feature_names::Union{Nothing, AbstractVector} = nothing,
+            status::Union{Nothing, AbstractVector} = nothing,
+            feature_weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
+            targets::_TargetUnion = nothing,
+            boundary_matrix::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+            boundary_penalty::Real = 0.0,
+            connectivity_matrix::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+            connectivity_penalty::Real = 0.0,
+            zones::Union{Nothing, ZoneSpec} = nothing,
+            scenarios::Union{
+                Nothing,
+                AbstractVector{<:AbstractMatrix{<:Real}},
+            } = nothing,
+            scenario_names::Union{Nothing, AbstractVector} = nothing,
+            scenario_weights::Union{Nothing, AbstractVector{<:Real}} = nothing
+        )
         N = length(costs)
         N >= 1 ||
             throw(PlanSpecificationError("ConservationProblem requires at least one planning unit"))
@@ -388,21 +402,21 @@ struct ConservationProblem
             c[i] = v
         end
 
-        R = dropzeros!(SparseMatrixCSC{Float64,Int}(representation))
+        R = dropzeros!(SparseMatrixCSC{Float64, Int}(representation))
         for v in nonzeros(R)
             (isfinite(v) && v >= 0.0) ||
                 throw(ArgumentError("representation entries must be finite and nonnegative, got $v"))
         end
 
         unames = unit_names === nothing ? [Symbol(:pu_, i) for i in 1:N] :
-                 Symbol[Symbol(u) for u in unit_names]
+            Symbol[Symbol(u) for u in unit_names]
         length(unames) == N ||
             throw(PlanSpecificationError("unit_names has length $(length(unames)), expected $N"))
         allunique(unames) ||
             throw(PlanSpecificationError("unit_names must be distinct"))
 
         fnames = feature_names === nothing ? [Symbol(:f_, j) for j in 1:M] :
-                 Symbol[Symbol(f) for f in feature_names]
+            Symbol[Symbol(f) for f in feature_names]
         length(fnames) == M ||
             throw(PlanSpecificationError("feature_names has length $(length(fnames)), expected $M"))
         allunique(fnames) ||
@@ -441,9 +455,13 @@ struct ConservationProblem
         _validate_target_dim(targets, M)
         if targets isa ProbabilisticCoverageTarget
             for v in nonzeros(R)
-                v <= 1.0 + 1e-12 ||
-                    throw(PlanSpecificationError("ProbabilisticCoverageTarget requires representation " *
-                                                 "entries in [0, 1], got $v"))
+                v <= 1.0 + 1.0e-12 ||
+                    throw(
+                    PlanSpecificationError(
+                        "ProbabilisticCoverageTarget requires representation " *
+                            "entries in [0, 1], got $v"
+                    )
+                )
             end
         end
 
@@ -487,7 +505,7 @@ struct ConservationProblem
                 mats[s] = fm
             end
             sn = scenario_names === nothing ? [Symbol(:scenario_, s) for s in 1:S] :
-                 Symbol[Symbol(x) for x in scenario_names]
+                Symbol[Symbol(x) for x in scenario_names]
             length(sn) == S ||
                 throw(PlanSpecificationError("scenario_names has length $(length(sn)), expected $S"))
             allunique(sn) ||
@@ -507,22 +525,24 @@ struct ConservationProblem
                 tot = sum(w)
                 tot > 0.0 ||
                     throw(ArgumentError("scenario_weights must have positive sum"))
-                isapprox(tot, 1.0; atol=1e-8) ||
+                isapprox(tot, 1.0; atol = 1.0e-8) ||
                     throw(ArgumentError("scenario_weights must sum to 1, got $tot"))
                 w ./ tot
             end
             (mats, sn, sw)
         end
 
-        return new(unames, c, st, fnames, R, fw, targets, B, blm, W, cp, zones,
-                   scen_mats, s_names, s_weights)
+        return new(
+            unames, c, st, fnames, R, fw, targets, B, blm, W, cp, zones,
+            scen_mats, s_names, s_weights
+        )
     end
 end
 
 function ConservationProblem(zones::ZoneSpec; kwargs...)
     costs = vec(zones.costs[:, 1])
     rep = zones.contributions[:, :, 1]
-    return ConservationProblem(costs, rep; zones=zones, kwargs...)
+    return ConservationProblem(costs, rep; zones = zones, kwargs...)
 end
 
 # ==============================================================================
@@ -637,9 +657,11 @@ edge (4-neighbourhood), and diagonal entry `B[i, i]` equals the external perimet
 cell `i` (`(4 - degree(i)) * edge_length` when `external_boundary = true`, or `0.0`
 otherwise).
 """
-function grid_boundary_matrix(nrow::Integer, ncol::Integer;
-                              edge_length::Real=1.0,
-                              external_boundary::Bool=true)
+function grid_boundary_matrix(
+        nrow::Integer, ncol::Integer;
+        edge_length::Real = 1.0,
+        external_boundary::Bool = true
+    )
     (nrow >= 1 && ncol >= 1) ||
         throw(ArgumentError("grid dimensions must be positive, got ($nrow, $ncol)"))
     el = Float64(edge_length)
@@ -705,10 +727,12 @@ When `transitive = true`, indirect upstream-to-downstream paths of hop length `k
 included with attenuated weight `decay^(k - 1)` (requiring `0 < decay ≤ 1` and an acyclic
 graph).
 """
-function river_connectivity_matrix(edges::AbstractVector, n::Integer;
-                                   weights::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                                   transitive::Bool=false,
-                                   decay::Real=1.0)
+function river_connectivity_matrix(
+        edges::AbstractVector, n::Integer;
+        weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        transitive::Bool = false,
+        decay::Real = 1.0
+    )
     N = Int(n)
     N >= 1 || throw(ArgumentError("n must be positive, got $n"))
     d_fac = Float64(decay)
@@ -720,7 +744,7 @@ function river_connectivity_matrix(edges::AbstractVector, n::Integer;
     I_idx = Int[]
     J_idx = Int[]
     V_val = Float64[]
-    adj = [Tuple{Int,Float64}[] for _ in 1:N]
+    adj = [Tuple{Int, Float64}[] for _ in 1:N]
     for (idx, e) in enumerate(edges)
         u, d, w = if e isa Pair
             (Int(first(e)), Int(last(e)), weights === nothing ? 1.0 : Float64(weights[idx]))
@@ -799,29 +823,33 @@ end
 # Immutable problem modifiers
 # ==============================================================================
 
-function _rebuild_problem(prob::ConservationProblem;
-                          costs=prob.costs,
-                          representation=prob.representation,
-                          unit_names=prob.unit_names,
-                          feature_names=prob.feature_names,
-                          status=prob.status,
-                          feature_weights=prob.feature_weights,
-                          targets=prob.targets,
-                          boundary_matrix=prob.boundary_matrix,
-                          boundary_penalty=prob.boundary_penalty,
-                          connectivity_matrix=prob.connectivity_matrix,
-                          connectivity_penalty=prob.connectivity_penalty,
-                          zones=prob.zones,
-                          scenarios=prob.scenarios,
-                          scenario_names=prob.scenarios === nothing ? nothing :
-                                         prob.scenario_names,
-                          scenario_weights=prob.scenarios === nothing ? nothing :
-                                           prob.scenario_weights)
-    return ConservationProblem(costs, representation;
-                               unit_names, feature_names, status, feature_weights,
-                               targets, boundary_matrix, boundary_penalty,
-                               connectivity_matrix, connectivity_penalty,
-                               zones, scenarios, scenario_names, scenario_weights)
+function _rebuild_problem(
+        prob::ConservationProblem;
+        costs = prob.costs,
+        representation = prob.representation,
+        unit_names = prob.unit_names,
+        feature_names = prob.feature_names,
+        status = prob.status,
+        feature_weights = prob.feature_weights,
+        targets = prob.targets,
+        boundary_matrix = prob.boundary_matrix,
+        boundary_penalty = prob.boundary_penalty,
+        connectivity_matrix = prob.connectivity_matrix,
+        connectivity_penalty = prob.connectivity_penalty,
+        zones = prob.zones,
+        scenarios = prob.scenarios,
+        scenario_names = prob.scenarios === nothing ? nothing :
+            prob.scenario_names,
+        scenario_weights = prob.scenarios === nothing ? nothing :
+            prob.scenario_weights
+    )
+    return ConservationProblem(
+        costs, representation;
+        unit_names, feature_names, status, feature_weights,
+        targets, boundary_matrix, boundary_penalty,
+        connectivity_matrix, connectivity_penalty,
+        zones, scenarios, scenario_names, scenario_weights
+    )
 end
 
 function _resolve_unit_indices(prob::ConservationProblem, units)
@@ -841,7 +869,7 @@ function _resolve_unit_indices(prob::ConservationProblem, units)
         return Int[idx]
     else
         idxs = Int[]
-        name_map = Dict{Symbol,Int}(u => i for (i, u) in enumerate(prob.unit_names))
+        name_map = Dict{Symbol, Int}(u => i for (i, u) in enumerate(prob.unit_names))
         for u in units
             if u isa Integer
                 i = Int(u)
@@ -868,7 +896,7 @@ function lock_in(prob::ConservationProblem, units)
     for i in _resolve_unit_indices(prob, units)
         st[i] = :locked_in
     end
-    return _rebuild_problem(prob; status=st)
+    return _rebuild_problem(prob; status = st)
 end
 
 """
@@ -898,11 +926,13 @@ function lock_out(prob::ConservationProblem, units)
             for i in idxs
                 lz[i] = nothing
             end
-            z = ZoneSpec(z.zone_names, z.costs, z.contributions;
-                         zone_boundary=z.zone_boundary, locked_zones=lz)
+            z = ZoneSpec(
+                z.zone_names, z.costs, z.contributions;
+                zone_boundary = z.zone_boundary, locked_zones = lz
+            )
         end
     end
-    return _rebuild_problem(prob; status=st, zones=z)
+    return _rebuild_problem(prob; status = st, zones = z)
 end
 
 """
@@ -911,7 +941,7 @@ end
 Return a new [`ConservationProblem`](@ref) with `targets` attached.
 """
 function with_targets(prob::ConservationProblem, targets::AbstractTarget)
-    return _rebuild_problem(prob; targets=targets)
+    return _rebuild_problem(prob; targets = targets)
 end
 
 """
@@ -921,9 +951,11 @@ end
 Return a new [`ConservationProblem`](@ref) with Boundary Length Modifier `blm ≥ 0` and
 optional updated `boundary_matrix`.
 """
-function with_boundary_penalty(prob::ConservationProblem, blm::Real;
-                               boundary_matrix=prob.boundary_matrix)
-    return _rebuild_problem(prob; boundary_penalty=blm, boundary_matrix=boundary_matrix)
+function with_boundary_penalty(
+        prob::ConservationProblem, blm::Real;
+        boundary_matrix = prob.boundary_matrix
+    )
+    return _rebuild_problem(prob; boundary_penalty = blm, boundary_matrix = boundary_matrix)
 end
 
 """
@@ -933,10 +965,14 @@ end
 Return a new [`ConservationProblem`](@ref) with asymmetric connectivity penalty weight
 `penalty ≥ 0` and optional updated `connectivity_matrix`.
 """
-function with_connectivity_penalty(prob::ConservationProblem, penalty::Real;
-                                   connectivity_matrix=prob.connectivity_matrix)
-    return _rebuild_problem(prob; connectivity_penalty=penalty,
-                            connectivity_matrix=connectivity_matrix)
+function with_connectivity_penalty(
+        prob::ConservationProblem, penalty::Real;
+        connectivity_matrix = prob.connectivity_matrix
+    )
+    return _rebuild_problem(
+        prob; connectivity_penalty = penalty,
+        connectivity_matrix = connectivity_matrix
+    )
 end
 
 """
@@ -947,12 +983,16 @@ end
 Return a new [`ConservationProblem`](@ref) with the scenario ensemble `scenarios`
 (a vector of `N × M` representation matrices) attached.
 """
-function with_scenarios(prob::ConservationProblem,
-                        scenarios::AbstractVector{<:AbstractMatrix{<:Real}};
-                        scenario_names::Union{Nothing,AbstractVector}=nothing,
-                        scenario_weights::Union{Nothing,AbstractVector{<:Real}}=nothing)
-    return _rebuild_problem(prob; scenarios=scenarios, scenario_names=scenario_names,
-                            scenario_weights=scenario_weights)
+function with_scenarios(
+        prob::ConservationProblem,
+        scenarios::AbstractVector{<:AbstractMatrix{<:Real}};
+        scenario_names::Union{Nothing, AbstractVector} = nothing,
+        scenario_weights::Union{Nothing, AbstractVector{<:Real}} = nothing
+    )
+    return _rebuild_problem(
+        prob; scenarios = scenarios, scenario_names = scenario_names,
+        scenario_weights = scenario_weights
+    )
 end
 
 """
@@ -961,7 +1001,7 @@ end
 Return a new [`ConservationProblem`](@ref) with multi-zone specification `zones` attached.
 """
 function with_zones(prob::ConservationProblem, zones::ZoneSpec)
-    return _rebuild_problem(prob; zones=zones)
+    return _rebuild_problem(prob; zones = zones)
 end
 
 # ==============================================================================
@@ -984,7 +1024,7 @@ multi-zone allocation matrix `X`):
 
 Returns `0.0` when `prob.boundary_matrix === nothing`.
 """
-function boundary_length(B::SparseMatrixCSC{Float64,Int}, x::AbstractVector{<:Real})
+function boundary_length(B::SparseMatrixCSC{Float64, Int}, x::AbstractVector{<:Real})
     N = size(B, 1)
     length(x) == N ||
         throw(ArgumentError("selection length $(length(x)) must match boundary size $N"))
@@ -1011,7 +1051,7 @@ function boundary_length(B::SparseMatrixCSC{Float64,Int}, x::AbstractVector{<:Re
 end
 
 function boundary_length(B::AbstractMatrix{<:Real}, x::AbstractVector{<:Real})
-    return boundary_length(SparseMatrixCSC{Float64,Int}(B), x)
+    return boundary_length(SparseMatrixCSC{Float64, Int}(B), x)
 end
 
 function boundary_length(prob::ConservationProblem, x::AbstractVector{<:Real})
@@ -1075,8 +1115,10 @@ whereas protecting upstream without downstream incurs zero penalty.
 For a multi-zone allocation matrix `X`, connectivity acts on total unit protection
 `x_i = ∑_z X[i, z]`. Returns `0.0` when `prob.connectivity_matrix === nothing`.
 """
-function connectivity_penalty_value(W::SparseMatrixCSC{Float64,Int},
-                                    x::AbstractVector{<:Real})
+function connectivity_penalty_value(
+        W::SparseMatrixCSC{Float64, Int},
+        x::AbstractVector{<:Real}
+    )
     N = size(W, 1)
     length(x) == N ||
         throw(ArgumentError("selection length $(length(x)) must match connectivity size $N"))
@@ -1095,7 +1137,7 @@ function connectivity_penalty_value(W::SparseMatrixCSC{Float64,Int},
 end
 
 function connectivity_penalty_value(W::AbstractMatrix{<:Real}, x::AbstractVector{<:Real})
-    return connectivity_penalty_value(SparseMatrixCSC{Float64,Int}(W), x)
+    return connectivity_penalty_value(SparseMatrixCSC{Float64, Int}(W), x)
 end
 
 function connectivity_penalty_value(prob::ConservationProblem, x::AbstractVector{<:Real})
@@ -1105,7 +1147,7 @@ end
 
 function connectivity_penalty_value(prob::ConservationProblem, X::AbstractMatrix{<:Real})
     prob.connectivity_matrix === nothing && return 0.0
-    return connectivity_penalty_value(prob.connectivity_matrix, vec(sum(X; dims=2)))
+    return connectivity_penalty_value(prob.connectivity_matrix, vec(sum(X; dims = 2)))
 end
 
 """
@@ -1132,11 +1174,11 @@ function persistence_probability(prob::ConservationProblem, x::AbstractVector{<:
             xi = Float64(x[i])
             xi <= 0.0 && continue
             p = clamp(vals[idx], 0.0, 1.0)
-            if p >= 1.0 - 1e-15 && xi >= 1.0 - 1e-12
+            if p >= 1.0 - 1.0e-15 && xi >= 1.0 - 1.0e-12
                 certain = true
                 break
             elseif p > 0.0
-                log_fail += xi * log1p(-min(p, 1.0 - 1e-15))
+                log_fail += xi * log1p(-min(p, 1.0 - 1.0e-15))
             end
         end
         out[j] = certain ? 1.0 : clamp(1.0 - exp(log_fail), 0.0, 1.0)
@@ -1197,8 +1239,10 @@ function _plan_cost(prob::ConservationProblem, X::AbstractMatrix{<:Real})
     return dot(prob.zones.costs, Float64.(X))
 end
 
-function _targets_met(prob::ConservationProblem, rep::AbstractVector{Float64};
-                      tol::Float64=1e-7)
+function _targets_met(
+        prob::ConservationProblem, rep::AbstractVector{Float64};
+        tol::Float64 = 1.0e-7
+    )
     prob.targets === nothing && return Bool[]
     T = resolve_targets(prob)
     return Bool[rep[j] + tol * max(1.0, abs(T[j])) >= T[j] for j in eachindex(T)]

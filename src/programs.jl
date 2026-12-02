@@ -22,7 +22,7 @@ Fields:
 - `decision_type::Symbol`: `:binary` (MILP) or `:proportion` (LP relaxation).
 - `problem::ConservationProblem`: the source conservation problem.
 """
-struct ConservationProgram{O<:AbstractConservationObjective,V<:NamedTuple,C<:NamedTuple}
+struct ConservationProgram{O <: AbstractConservationObjective, V <: NamedTuple, C <: NamedTuple}
     objective::O
     model::JuMP.Model
     variables::V
@@ -63,7 +63,7 @@ Fields:
 """
 struct ConservationSolution
     selected::Vector{Float64}
-    zone_allocation::Union{Nothing,Matrix{Float64}}
+    zone_allocation::Union{Nothing, Matrix{Float64}}
     objective_value::Float64
     cost::Float64
     boundary_length::Float64
@@ -75,19 +75,21 @@ struct ConservationSolution
     solve_time::Float64
     method::Symbol
     problem::ConservationProblem
-    objective::Union{Nothing,AbstractConservationObjective}
+    objective::Union{Nothing, AbstractConservationObjective}
 end
 
 # ------------------------------------------------------------------------------
 # Internal helpers for log-linearized probabilistic targets and linear expressions
 # ------------------------------------------------------------------------------
 
-function _effective_linear_system(prob::ConservationProblem,
-                                  R_mat::AbstractMatrix{Float64})
+function _effective_linear_system(
+        prob::ConservationProblem,
+        R_mat::AbstractMatrix{Float64}
+    )
     N, M = size(R_mat)
     T_raw = resolve_targets(prob)
     if !(prob.targets isa ProbabilisticCoverageTarget)
-        return SparseMatrixCSC{Float64,Int}(R_mat), T_raw
+        return SparseMatrixCSC{Float64, Int}(R_mat), T_raw
     end
     # Exact log-failure linearization: 1 - ∏ (1 - p_{ij})^{x_i} ≥ T_j
     # ⇔ ∑_{p<1} (-log(1 - p_{ij})) x_i + ∑_{p=1} (-log(1 - T_j)) x_i ≥ -log(1 - T_j).
@@ -97,10 +99,10 @@ function _effective_linear_system(prob::ConservationProblem,
         tj = T_raw[j]
         if tj <= 0.0
             L[j] = 0.0
-        elseif tj >= 1.0 - 1e-15
+        elseif tj >= 1.0 - 1.0e-15
             L[j] = 1.0
             for i in 1:N
-                if R_mat[i, j] >= 1.0 - 1e-15
+                if R_mat[i, j] >= 1.0 - 1.0e-15
                     A[i, j] = 1.0
                 end
             end
@@ -109,7 +111,7 @@ function _effective_linear_system(prob::ConservationProblem,
             L[j] = lj
             for i in 1:N
                 p = clamp(R_mat[i, j], 0.0, 1.0)
-                if p >= 1.0 - 1e-15
+                if p >= 1.0 - 1.0e-15
                     A[i, j] = lj
                 elseif p > 0.0
                     A[i, j] = -log1p(-p)
@@ -120,7 +122,7 @@ function _effective_linear_system(prob::ConservationProblem,
     return sparse(A), L
 end
 
-function _feature_expr_single(A::SparseMatrixCSC{Float64,Int}, x, j::Int)
+function _feature_expr_single(A::SparseMatrixCSC{Float64, Int}, x, j::Int)
     expr = JuMP.AffExpr(0.0)
     rows = rowvals(A)
     vals = nonzeros(A)
@@ -130,7 +132,7 @@ function _feature_expr_single(A::SparseMatrixCSC{Float64,Int}, x, j::Int)
     return expr
 end
 
-function _feature_expr_multizone(C::Array{Float64,3}, x, j::Int)
+function _feature_expr_multizone(C::Array{Float64, 3}, x, j::Int)
     N = size(C, 1)
     Z = size(C, 3)
     expr = JuMP.AffExpr(0.0)
@@ -164,8 +166,10 @@ function _cost_expr(prob::ConservationProblem, x)
     return expr
 end
 
-function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
-                              formulation::Symbol)
+function _add_boundary_terms!(
+        model::JuMP.Model, prob::ConservationProblem, x,
+        formulation::Symbol
+    )
     if prob.boundary_matrix === nothing || prob.boundary_penalty == 0.0
         return JuMP.AffExpr(0.0), nothing, nothing
     end
@@ -174,7 +178,7 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
     rows = rowvals(B)
     vals = nonzeros(B)
     perim = zeros(Float64, N)
-    edges = Tuple{Int,Int,Float64}[]
+    edges = Tuple{Int, Int, Float64}[]
     for k in 1:N
         for idx in nzrange(B, k)
             i = rows[idx]
@@ -186,7 +190,7 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
         end
     end
 
-    if prob.zones === nothing
+    return if prob.zones === nothing
         expr = JuMP.AffExpr(0.0)
         for i in 1:N
             perim[i] == 0.0 && continue
@@ -196,8 +200,10 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
 
         if formulation === :simple
             E = length(edges)
-            u = JuMP.@variable(model, [1:E], lower_bound=0.0, upper_bound=1.0,
-                               base_name="u")
+            u = JuMP.@variable(
+                model, [1:E], lower_bound = 0.0, upper_bound = 1.0,
+                base_name = "u"
+            )
             c_le1 = Vector{JuMP.ConstraintRef}(undef, E)
             c_le2 = Vector{JuMP.ConstraintRef}(undef, E)
             c_ge = Vector{JuMP.ConstraintRef}(undef, E)
@@ -207,11 +213,11 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
                 c_ge[e] = JuMP.@constraint(model, u[e] >= x[i] + x[k] - 1.0)
                 JuMP.add_to_expression!(expr, -2.0 * bik, u[e])
             end
-            return expr, u, (; boundary_le1=c_le1, boundary_le2=c_le2, boundary_ge=c_ge)
+            return expr, u, (; boundary_le1 = c_le1, boundary_le2 = c_le2, boundary_ge = c_ge)
         else
             # Compact vertex-aggregated Glover/Beyer formulation (:knapsack):
             # w_i = x_i * ∑_{k ≠ i} B_{ik} x_k,  2 ∑_{i < k} B_{ik} x_i x_k = ∑_i w_i.
-            nbrs = [Tuple{Int,Float64}[] for _ in 1:N]
+            nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
             deg_single = zeros(Float64, N)
             for (i, k, bik) in edges
                 push!(nbrs[i], (k, bik))
@@ -224,7 +230,7 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
                 deg_single[i] > 0.0 && push!(active, i)
             end
             A_len = length(active)
-            u = JuMP.@variable(model, [1:A_len], lower_bound=0.0, base_name="u")
+            u = JuMP.@variable(model, [1:A_len], lower_bound = 0.0, base_name = "u")
             c_cap = Vector{JuMP.ConstraintRef}(undef, A_len)
             c_nbr = Vector{JuMP.ConstraintRef}(undef, A_len)
             c_lb = Vector{JuMP.ConstraintRef}(undef, A_len)
@@ -237,11 +243,13 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
                 end
                 c_cap[idx_a] = JuMP.@constraint(model, u[idx_a] <= di * x[i])
                 c_nbr[idx_a] = JuMP.@constraint(model, u[idx_a] <= nbr_expr)
-                c_lb[idx_a] = JuMP.@constraint(model,
-                                               u[idx_a] >= nbr_expr - di * (1.0 - x[i]))
+                c_lb[idx_a] = JuMP.@constraint(
+                    model,
+                    u[idx_a] >= nbr_expr - di * (1.0 - x[i])
+                )
                 JuMP.add_to_expression!(expr, -1.0, u[idx_a])
             end
-            return expr, u, (; boundary_cap=c_cap, boundary_nbr=c_nbr, boundary_lb=c_lb)
+            return expr, u, (; boundary_cap = c_cap, boundary_nbr = c_nbr, boundary_lb = c_lb)
         end
     else
         Z = n_zones(prob)
@@ -255,7 +263,7 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
         isempty(edges) && return expr, nothing, nothing
 
         if formulation === :simple
-            pairs = Tuple{Int,Int,Int,Int,Float64}[]
+            pairs = Tuple{Int, Int, Int, Int, Float64}[]
             for (i, k, bik) in edges
                 for z1 in 1:Z, z2 in 1:Z
                     zw = ZB[z1, z2]
@@ -264,8 +272,10 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
             end
             isempty(pairs) && return expr, nothing, nothing
             P = length(pairs)
-            u = JuMP.@variable(model, [1:P], lower_bound=0.0, upper_bound=1.0,
-                               base_name="u")
+            u = JuMP.@variable(
+                model, [1:P], lower_bound = 0.0, upper_bound = 1.0,
+                base_name = "u"
+            )
             c_le1 = Vector{JuMP.ConstraintRef}(undef, P)
             c_le2 = Vector{JuMP.ConstraintRef}(undef, P)
             c_ge = Vector{JuMP.ConstraintRef}(undef, P)
@@ -275,9 +285,9 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
                 c_ge[p_idx] = JuMP.@constraint(model, u[p_idx] >= x[i, z1] + x[k, z2] - 1.0)
                 JuMP.add_to_expression!(expr, -2.0 * w, u[p_idx])
             end
-            return expr, u, (; boundary_le1=c_le1, boundary_le2=c_le2, boundary_ge=c_ge)
+            return expr, u, (; boundary_le1 = c_le1, boundary_le2 = c_le2, boundary_ge = c_ge)
         else
-            nbrs = [Tuple{Int,Float64}[] for _ in 1:N]
+            nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
             deg = zeros(Float64, N)
             for (i, k, bik) in edges
                 push!(nbrs[i], (k, bik))
@@ -286,7 +296,7 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
                 deg[k] += bik
             end
             zmax = [maximum(@view ZB[z1, :]) for z1 in 1:Z]
-            active = Tuple{Int,Int,Float64}[]
+            active = Tuple{Int, Int, Float64}[]
             for i in 1:N
                 deg[i] == 0.0 && continue
                 for z1 in 1:Z
@@ -296,7 +306,7 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
             end
             isempty(active) && return expr, nothing, nothing
             A_len = length(active)
-            u = JuMP.@variable(model, [1:A_len], lower_bound=0.0, base_name="u")
+            u = JuMP.@variable(model, [1:A_len], lower_bound = 0.0, base_name = "u")
             c_cap = Vector{JuMP.ConstraintRef}(undef, A_len)
             c_nbr = Vector{JuMP.ConstraintRef}(undef, A_len)
             c_lb = Vector{JuMP.ConstraintRef}(undef, A_len)
@@ -310,12 +320,14 @@ function _add_boundary_terms!(model::JuMP.Model, prob::ConservationProblem, x,
                 end
                 c_cap[idx_a] = JuMP.@constraint(model, u[idx_a] <= cap * x[i, z1])
                 c_nbr[idx_a] = JuMP.@constraint(model, u[idx_a] <= nbr_expr)
-                c_lb[idx_a] = JuMP.@constraint(model,
-                                               u[idx_a] >=
-                                               nbr_expr - cap * (1.0 - x[i, z1]))
+                c_lb[idx_a] = JuMP.@constraint(
+                    model,
+                    u[idx_a] >=
+                        nbr_expr - cap * (1.0 - x[i, z1])
+                )
                 JuMP.add_to_expression!(expr, -1.0, u[idx_a])
             end
-            return expr, u, (; boundary_cap=c_cap, boundary_nbr=c_nbr, boundary_lb=c_lb)
+            return expr, u, (; boundary_cap = c_cap, boundary_nbr = c_nbr, boundary_lb = c_lb)
         end
     end
 end
@@ -329,7 +341,7 @@ function _add_connectivity_terms!(model::JuMP.Model, prob::ConservationProblem, 
     rows = rowvals(W)
     vals = nonzeros(W)
     in_deg = zeros(Float64, N)
-    arcs = Tuple{Int,Int,Float64}[]
+    arcs = Tuple{Int, Int, Float64}[]
     for k in 1:N
         for idx in nzrange(W, k)
             i = rows[idx]
@@ -356,7 +368,7 @@ function _add_connectivity_terms!(model::JuMP.Model, prob::ConservationProblem, 
     end
 
     E = length(arcs)
-    v = JuMP.@variable(model, [1:E], lower_bound=0.0, upper_bound=1.0, base_name="v")
+    v = JuMP.@variable(model, [1:E], lower_bound = 0.0, upper_bound = 1.0, base_name = "v")
     c_le1 = Vector{JuMP.ConstraintRef}(undef, E)
     c_le2 = Vector{JuMP.ConstraintRef}(undef, E)
     c_ge = Vector{JuMP.ConstraintRef}(undef, E)
@@ -366,14 +378,18 @@ function _add_connectivity_terms!(model::JuMP.Model, prob::ConservationProblem, 
         c_ge[e] = JuMP.@constraint(model, v[e] >= xtot[i] + xtot[k] - 1.0)
         JuMP.add_to_expression!(expr, -wik, v[e])
     end
-    return expr, v, (; conn_le1=c_le1, conn_le2=c_le2, conn_ge=c_ge)
+    return expr, v, (; conn_le1 = c_le1, conn_le2 = c_le2, conn_ge = c_ge)
 end
 
-function _boundary_scale_divisor(prob::ConservationProblem,
-                                 objective::AbstractConservationObjective)
-    if objective isa Union{MinShortfallObjective,MinLargestShortfallObjective,
-                           CVaRPortfolioObjective,RobustMinShortfallObjective} &&
-       objective.boundary_scale === :relative && prob.boundary_matrix !== nothing
+function _boundary_scale_divisor(
+        prob::ConservationProblem,
+        objective::AbstractConservationObjective
+    )
+    if objective isa Union{
+            MinShortfallObjective, MinLargestShortfallObjective,
+            CVaRPortfolioObjective, RobustMinShortfallObjective,
+        } &&
+            objective.boundary_scale === :relative && prob.boundary_matrix !== nothing
         return max(1.0, sum(prob.boundary_matrix) / 2.0)
     end
     return 1.0
@@ -387,8 +403,10 @@ function _effective_target_levels(prob::ConservationProblem)
     return resolve_targets(prob)
 end
 
-function _objective_characteristic_scale(prob::ConservationProblem,
-                                         objective::AbstractConservationObjective)
+function _objective_characteristic_scale(
+        prob::ConservationProblem,
+        objective::AbstractConservationObjective
+    )
     M = n_features(prob)
     if objective isa MinSetObjective
         if prob.zones === nothing
@@ -412,20 +430,22 @@ function _objective_characteristic_scale(prob::ConservationProblem,
         else
             return dot(prob.feature_weights, _effective_target_levels(prob))
         end
-    elseif objective isa Union{MinShortfallObjective,CVaRPortfolioObjective,
-                               RobustMinShortfallObjective}
+    elseif objective isa Union{
+            MinShortfallObjective, CVaRPortfolioObjective,
+            RobustMinShortfallObjective,
+        }
         if objective.relative
             return sum(prob.feature_weights)
         end
         lvls = prob.targets === nothing ? feature_totals(prob) :
-               _effective_target_levels(prob)
+            _effective_target_levels(prob)
         return dot(prob.feature_weights, lvls)
     elseif objective isa MinLargestShortfallObjective
         if objective.relative
             return maximum(prob.feature_weights)
         end
         lvls = prob.targets === nothing ? feature_totals(prob) :
-               _effective_target_levels(prob)
+            _effective_target_levels(prob)
         max_w = 0.0
         for j in 1:M
             val = prob.feature_weights[j] * lvls[j]
@@ -456,9 +476,11 @@ shortfall boundary scaling, adjusted by `maximum(zone_boundary)` for multi-zone 
 Throws [`PlanSpecificationError`](@ref) if `prob.boundary_matrix === nothing`, or
 `ArgumentError` if `target_ratio` is not finite and positive.
 """
-function calibrate_blm(prob::ConservationProblem,
-                       objective::AbstractConservationObjective;
-                       target_ratio::Real=0.1)
+function calibrate_blm(
+        prob::ConservationProblem,
+        objective::AbstractConservationObjective;
+        target_ratio::Real = 0.1
+    )
     tr = Float64(target_ratio)
     (isfinite(tr) && tr > 0.0) ||
         throw(ArgumentError("target_ratio must be finite and positive, got $target_ratio"))
@@ -501,10 +523,12 @@ Keywords:
 - `decision_type`: `:binary` (default; MILP `x ∈ {0, 1}`) or `:proportion` (LP
   relaxation `x ∈ [0, 1]`).
 """
-function build_program(prob::ConservationProblem,
-                       objective::AbstractConservationObjective;
-                       boundary_formulation::Symbol=:simple,
-                       decision_type::Symbol=:binary)
+function build_program(
+        prob::ConservationProblem,
+        objective::AbstractConservationObjective;
+        boundary_formulation::Symbol = :simple,
+        decision_type::Symbol = :binary
+    )
     boundary_formulation in (:simple, :knapsack) ||
         throw(ArgumentError("boundary_formulation must be :simple or :knapsack, got :$boundary_formulation"))
     decision_type in (:binary, :proportion) ||
@@ -520,12 +544,14 @@ function build_program(prob::ConservationProblem,
     model = JuMP.Model()
 
     # Decision variables and lock-in / lock-out / exclusivity constraints.
-    var_dict = Dict{Symbol,Any}()
-    con_dict = Dict{Symbol,Any}()
+    var_dict = Dict{Symbol, Any}()
+    con_dict = Dict{Symbol, Any}()
 
     if prob.zones === nothing
-        x = JuMP.@variable(model, [1:N], lower_bound=0.0, upper_bound=1.0,
-                           base_name="x")
+        x = JuMP.@variable(
+            model, [1:N], lower_bound = 0.0, upper_bound = 1.0,
+            base_name = "x"
+        )
         if decision_type === :binary
             for i in 1:N
                 JuMP.set_binary(x[i])
@@ -533,15 +559,17 @@ function build_program(prob::ConservationProblem,
         end
         for i in 1:N
             if prob.status[i] === :locked_in
-                JuMP.fix(x[i], 1.0; force=true)
+                JuMP.fix(x[i], 1.0; force = true)
             elseif prob.status[i] === :locked_out
-                JuMP.fix(x[i], 0.0; force=true)
+                JuMP.fix(x[i], 0.0; force = true)
             end
         end
         var_dict[:x] = x
     else
-        x = JuMP.@variable(model, [1:N, 1:Z], lower_bound=0.0, upper_bound=1.0,
-                           base_name="x")
+        x = JuMP.@variable(
+            model, [1:N, 1:Z], lower_bound = 0.0, upper_bound = 1.0,
+            base_name = "x"
+        )
         if decision_type === :binary
             for i in 1:N, z in 1:Z
                 JuMP.set_binary(x[i, z])
@@ -553,12 +581,12 @@ function build_program(prob::ConservationProblem,
             excl[i] = JuMP.@constraint(model, sum(x[i, z] for z in 1:Z) <= 1.0)
             if prob.status[i] === :locked_out
                 for z in 1:Z
-                    JuMP.fix(x[i, z], 0.0; force=true)
+                    JuMP.fix(x[i, z], 0.0; force = true)
                 end
             elseif prob.zones.locked_zones[i] !== nothing
                 z0 = findfirst(==(prob.zones.locked_zones[i]), znames)
                 for z in 1:Z
-                    JuMP.fix(x[i, z], z == z0 ? 1.0 : 0.0; force=true)
+                    JuMP.fix(x[i, z], z == z0 ? 1.0 : 0.0; force = true)
                 end
             elseif prob.status[i] === :locked_in
                 JuMP.@constraint(model, sum(x[i, z] for z in 1:Z) == 1.0)
@@ -624,14 +652,18 @@ function build_program(prob::ConservationProblem,
         if prob.zones === nothing
             R = prob.representation
             for j in 1:M
-                JuMP.add_to_expression!(util_expr, prob.feature_weights[j],
-                                        _feature_expr_single(R, x, j))
+                JuMP.add_to_expression!(
+                    util_expr, prob.feature_weights[j],
+                    _feature_expr_single(R, x, j)
+                )
             end
         else
             C = prob.zones.contributions
             for j in 1:M
-                JuMP.add_to_expression!(util_expr, prob.feature_weights[j],
-                                        _feature_expr_multizone(C, x, j))
+                JuMP.add_to_expression!(
+                    util_expr, prob.feature_weights[j],
+                    _feature_expr_multizone(C, x, j)
+                )
             end
         end
         JuMP.@objective(model, Max, util_expr - penalty_expr)
@@ -647,20 +679,26 @@ function build_program(prob::ConservationProblem,
             if prob.zones === nothing
                 R = prob.representation
                 for j in 1:M
-                    JuMP.add_to_expression!(util_expr, prob.feature_weights[j],
-                                            _feature_expr_single(R, x, j))
+                    JuMP.add_to_expression!(
+                        util_expr, prob.feature_weights[j],
+                        _feature_expr_single(R, x, j)
+                    )
                 end
             else
                 C = prob.zones.contributions
                 for j in 1:M
-                    JuMP.add_to_expression!(util_expr, prob.feature_weights[j],
-                                            _feature_expr_multizone(C, x, j))
+                    JuMP.add_to_expression!(
+                        util_expr, prob.feature_weights[j],
+                        _feature_expr_multizone(C, x, j)
+                    )
                 end
             end
             JuMP.@objective(model, Max, util_expr - penalty_expr)
         elseif mode === :features
-            y_feat = JuMP.@variable(model, [1:M], lower_bound=0.0, upper_bound=1.0,
-                                    base_name="y")
+            y_feat = JuMP.@variable(
+                model, [1:M], lower_bound = 0.0, upper_bound = 1.0,
+                base_name = "y"
+            )
             if decision_type === :binary
                 for j in 1:M
                     JuMP.set_binary(y_feat[j])
@@ -668,20 +706,26 @@ function build_program(prob::ConservationProblem,
             end
             cov = Vector{JuMP.ConstraintRef}(undef, M)
             if prob.zones === nothing
-                A_f, L_f = _effective_linear_system(prob,
-                                                    Matrix{Float64}(prob.representation))
+                A_f, L_f = _effective_linear_system(
+                    prob,
+                    Matrix{Float64}(prob.representation)
+                )
                 for j in 1:M
-                    cov[j] = JuMP.@constraint(model,
-                                              _feature_expr_single(A_f, x, j) >=
-                                              L_f[j] * y_feat[j])
+                    cov[j] = JuMP.@constraint(
+                        model,
+                        _feature_expr_single(A_f, x, j) >=
+                            L_f[j] * y_feat[j]
+                    )
                 end
             else
                 T_f = resolve_targets(prob)
                 C_f = prob.zones.contributions
                 for j in 1:M
-                    cov[j] = JuMP.@constraint(model,
-                                              _feature_expr_multizone(C_f, x, j) >=
-                                              T_f[j] * y_feat[j])
+                    cov[j] = JuMP.@constraint(
+                        model,
+                        _feature_expr_multizone(C_f, x, j) >=
+                            T_f[j] * y_feat[j]
+                    )
                 end
             end
             cov_obj = JuMP.AffExpr(0.0)
@@ -693,24 +737,30 @@ function build_program(prob::ConservationProblem,
             JuMP.@objective(model, Max, cov_obj - penalty_expr)
         else
             # :capped coverage
-            y_cap = JuMP.@variable(model, [1:M], lower_bound=0.0, base_name="y")
+            y_cap = JuMP.@variable(model, [1:M], lower_bound = 0.0, base_name = "y")
             cov = Vector{JuMP.ConstraintRef}(undef, M)
             if prob.zones === nothing
-                A_c, L_c = _effective_linear_system(prob,
-                                                    Matrix{Float64}(prob.representation))
+                A_c, L_c = _effective_linear_system(
+                    prob,
+                    Matrix{Float64}(prob.representation)
+                )
                 for j in 1:M
                     JuMP.set_upper_bound(y_cap[j], L_c[j])
-                    cov[j] = JuMP.@constraint(model,
-                                              y_cap[j] <= _feature_expr_single(A_c, x, j))
+                    cov[j] = JuMP.@constraint(
+                        model,
+                        y_cap[j] <= _feature_expr_single(A_c, x, j)
+                    )
                 end
             else
                 T_c = resolve_targets(prob)
                 C_c = prob.zones.contributions
                 for j in 1:M
                     JuMP.set_upper_bound(y_cap[j], T_c[j])
-                    cov[j] = JuMP.@constraint(model,
-                                              y_cap[j] <=
-                                              _feature_expr_multizone(C_c, x, j))
+                    cov[j] = JuMP.@constraint(
+                        model,
+                        y_cap[j] <=
+                            _feature_expr_multizone(C_c, x, j)
+                    )
                 end
             end
             cap_obj = JuMP.AffExpr(0.0)
@@ -726,16 +776,20 @@ function build_program(prob::ConservationProblem,
         prob.targets === nothing &&
             throw(PlanSpecificationError("MinShortfallObjective requires targets"))
         con_dict[:budget] = JuMP.@constraint(model, cost_e <= objective.budget)
-        s_sf = JuMP.@variable(model, [1:M], lower_bound=0.0, base_name="s")
+        s_sf = JuMP.@variable(model, [1:M], lower_bound = 0.0, base_name = "s")
         scons = Vector{JuMP.ConstraintRef}(undef, M)
         sf_expr = JuMP.AffExpr(0.0)
         if prob.zones === nothing
-            A_sf, L_sf = _effective_linear_system(prob,
-                                                  Matrix{Float64}(prob.representation))
+            A_sf, L_sf = _effective_linear_system(
+                prob,
+                Matrix{Float64}(prob.representation)
+            )
             for j in 1:M
-                scons[j] = JuMP.@constraint(model,
-                                            _feature_expr_single(A_sf, x, j) + s_sf[j] >=
-                                            L_sf[j])
+                scons[j] = JuMP.@constraint(
+                    model,
+                    _feature_expr_single(A_sf, x, j) + s_sf[j] >=
+                        L_sf[j]
+                )
                 wj = _shortfall_weight(prob.feature_weights[j], L_sf[j], objective.relative)
                 wj == 0.0 || JuMP.add_to_expression!(sf_expr, wj, s_sf[j])
             end
@@ -743,9 +797,11 @@ function build_program(prob::ConservationProblem,
             T_sf = resolve_targets(prob)
             C_sf = prob.zones.contributions
             for j in 1:M
-                scons[j] = JuMP.@constraint(model,
-                                            _feature_expr_multizone(C_sf, x, j) + s_sf[j] >=
-                                            T_sf[j])
+                scons[j] = JuMP.@constraint(
+                    model,
+                    _feature_expr_multizone(C_sf, x, j) + s_sf[j] >=
+                        T_sf[j]
+                )
                 wj = _shortfall_weight(prob.feature_weights[j], T_sf[j], objective.relative)
                 wj == 0.0 || JuMP.add_to_expression!(sf_expr, wj, s_sf[j])
             end
@@ -758,30 +814,40 @@ function build_program(prob::ConservationProblem,
         prob.targets === nothing &&
             throw(PlanSpecificationError("MinLargestShortfallObjective requires targets"))
         con_dict[:budget] = JuMP.@constraint(model, cost_e <= objective.budget)
-        s_lsf = JuMP.@variable(model, [1:M], lower_bound=0.0, base_name="s")
-        t_lsf = JuMP.@variable(model, lower_bound=0.0, base_name="t")
+        s_lsf = JuMP.@variable(model, [1:M], lower_bound = 0.0, base_name = "s")
+        t_lsf = JuMP.@variable(model, lower_bound = 0.0, base_name = "t")
         scons = Vector{JuMP.ConstraintRef}(undef, M)
         mcons = Vector{JuMP.ConstraintRef}(undef, M)
         if prob.zones === nothing
-            A_lsf, L_lsf = _effective_linear_system(prob,
-                                                    Matrix{Float64}(prob.representation))
+            A_lsf, L_lsf = _effective_linear_system(
+                prob,
+                Matrix{Float64}(prob.representation)
+            )
             for j in 1:M
-                scons[j] = JuMP.@constraint(model,
-                                            _feature_expr_single(A_lsf, x, j) + s_lsf[j] >=
-                                            L_lsf[j])
-                wj = _shortfall_weight(prob.feature_weights[j], L_lsf[j],
-                                       objective.relative)
+                scons[j] = JuMP.@constraint(
+                    model,
+                    _feature_expr_single(A_lsf, x, j) + s_lsf[j] >=
+                        L_lsf[j]
+                )
+                wj = _shortfall_weight(
+                    prob.feature_weights[j], L_lsf[j],
+                    objective.relative
+                )
                 mcons[j] = JuMP.@constraint(model, wj * s_lsf[j] <= t_lsf)
             end
         else
             T_lsf = resolve_targets(prob)
             C_lsf = prob.zones.contributions
             for j in 1:M
-                scons[j] = JuMP.@constraint(model,
-                                            _feature_expr_multizone(C_lsf, x, j) +
-                                            s_lsf[j] >= T_lsf[j])
-                wj = _shortfall_weight(prob.feature_weights[j], T_lsf[j],
-                                       objective.relative)
+                scons[j] = JuMP.@constraint(
+                    model,
+                    _feature_expr_multizone(C_lsf, x, j) +
+                        s_lsf[j] >= T_lsf[j]
+                )
+                wj = _shortfall_weight(
+                    prob.feature_weights[j], T_lsf[j],
+                    objective.relative
+                )
                 mcons[j] = JuMP.@constraint(model, wj * s_lsf[j] <= t_lsf)
             end
         end
@@ -800,9 +866,9 @@ function build_program(prob::ConservationProblem,
             throw(PlanSpecificationError("CVaRPortfolioObjective is only supported for single-zone problems"))
         con_dict[:budget] = JuMP.@constraint(model, cost_e <= objective.budget)
         S = n_scenarios(prob)
-        s_cv = JuMP.@variable(model, [1:M, 1:S], lower_bound=0.0, base_name="s")
-        eta = JuMP.@variable(model, base_name="eta")
-        z = JuMP.@variable(model, [1:S], lower_bound=0.0, base_name="z")
+        s_cv = JuMP.@variable(model, [1:M, 1:S], lower_bound = 0.0, base_name = "s")
+        eta = JuMP.@variable(model, base_name = "eta")
+        z = JuMP.@variable(model, [1:S], lower_bound = 0.0, base_name = "z")
         scons = Matrix{JuMP.ConstraintRef}(undef, M, S)
         cvar_cons = Vector{JuMP.ConstraintRef}(undef, S)
         exp_loss = JuMP.AffExpr(0.0)
@@ -811,9 +877,11 @@ function build_program(prob::ConservationProblem,
             A_sc, L_sc = _effective_linear_system(prob, prob.scenarios[sc])
             L_expr = JuMP.AffExpr(0.0)
             for j in 1:M
-                scons[j, sc] = JuMP.@constraint(model,
-                                                _feature_expr_single(A_sc, x, j) +
-                                                s_cv[j, sc] >= L_sc[j])
+                scons[j, sc] = JuMP.@constraint(
+                    model,
+                    _feature_expr_single(A_sc, x, j) +
+                        s_cv[j, sc] >= L_sc[j]
+                )
                 wj = _shortfall_weight(prob.feature_weights[j], L_sc[j], objective.relative)
                 wj == 0.0 || JuMP.add_to_expression!(L_expr, wj, s_cv[j, sc])
             end
@@ -842,17 +910,19 @@ function build_program(prob::ConservationProblem,
             throw(PlanSpecificationError("RobustMinShortfallObjective is only supported for single-zone problems"))
         con_dict[:budget] = JuMP.@constraint(model, cost_e <= objective.budget)
         S = n_scenarios(prob)
-        s = JuMP.@variable(model, [1:M, 1:S], lower_bound=0.0, base_name="s")
-        t = JuMP.@variable(model, lower_bound=0.0, base_name="t")
+        s = JuMP.@variable(model, [1:M, 1:S], lower_bound = 0.0, base_name = "s")
+        t = JuMP.@variable(model, lower_bound = 0.0, base_name = "t")
         scons = Matrix{JuMP.ConstraintRef}(undef, M, S)
         rob_cons = Vector{JuMP.ConstraintRef}(undef, S)
         for sc in 1:S
             A_sc, L_sc = _effective_linear_system(prob, prob.scenarios[sc])
             L_expr = JuMP.AffExpr(0.0)
             for j in 1:M
-                scons[j, sc] = JuMP.@constraint(model,
-                                                _feature_expr_single(A_sc, x, j) +
-                                                s[j, sc] >= L_sc[j])
+                scons[j, sc] = JuMP.@constraint(
+                    model,
+                    _feature_expr_single(A_sc, x, j) +
+                        s[j, sc] >= L_sc[j]
+                )
                 wj = _shortfall_weight(prob.feature_weights[j], L_sc[j], objective.relative)
                 wj == 0.0 || JuMP.add_to_expression!(L_expr, wj, s[j, sc])
             end
@@ -869,8 +939,10 @@ function build_program(prob::ConservationProblem,
 
     vars = (; (k => var_dict[k] for k in sort!(collect(keys(var_dict))))...)
     cons = (; (k => con_dict[k] for k in sort!(collect(keys(con_dict))))...)
-    return ConservationProgram(objective, model, vars, cons, boundary_formulation,
-                               decision_type, prob)
+    return ConservationProgram(
+        objective, model, vars, cons, boundary_formulation,
+        decision_type, prob
+    )
 end
 
 # ------------------------------------------------------------------------------
@@ -900,16 +972,20 @@ function _safe_mip_gap(model::JuMP.Model, decision_type::Symbol, status::Symbol)
     return isfinite(gap) ? max(0.0, gap) : gap
 end
 
-function _build_solution_from_selection(prob::ConservationProblem,
-                                        x_sel::Vector{Float64},
-                                        X_zone::Union{Nothing,Matrix{Float64}},
-                                        obj_val::Float64,
-                                        mip_gap::Float64,
-                                        status::Symbol,
-                                        solve_time::Float64,
-                                        method::Symbol,
-                                        objective::Union{Nothing,
-                                                         AbstractConservationObjective})
+function _build_solution_from_selection(
+        prob::ConservationProblem,
+        x_sel::Vector{Float64},
+        X_zone::Union{Nothing, Matrix{Float64}},
+        obj_val::Float64,
+        mip_gap::Float64,
+        status::Symbol,
+        solve_time::Float64,
+        method::Symbol,
+        objective::Union{
+            Nothing,
+            AbstractConservationObjective,
+        }
+    )
     if X_zone === nothing
         cost = _plan_cost(prob, x_sel)
         blen = boundary_length(prob, x_sel)
@@ -922,8 +998,10 @@ function _build_solution_from_selection(prob::ConservationProblem,
         rep = feature_representation(prob, X_zone)
     end
     met = _targets_met(prob, rep)
-    return ConservationSolution(x_sel, X_zone, obj_val, cost, blen, cpen, rep, met,
-                                mip_gap, status, solve_time, method, prob, objective)
+    return ConservationSolution(
+        x_sel, X_zone, obj_val, cost, blen, cpen, rep, met,
+        mip_gap, status, solve_time, method, prob, objective
+    )
 end
 
 """
@@ -946,14 +1024,20 @@ using any JuMP-compatible `optimizer` (for example `HiGHS.Optimizer`).
 
 Throws [`InfeasiblePlanError`](@ref) if the model has no feasible primal solution.
 """
-function solve_plan(prog::ConservationProgram;
-                    optimizer,
-                    time_limit::Union{Nothing,Real}=nothing,
-                    mip_gap::Union{Nothing,Real}=nothing,
-                    silent::Bool=true)
+function solve_plan(
+        prog::ConservationProgram;
+        optimizer,
+        time_limit::Union{Nothing, Real} = nothing,
+        mip_gap::Union{Nothing, Real} = nothing,
+        silent::Bool = true
+    )
     optimizer === nothing &&
-        throw(ArgumentError("solve_plan requires a JuMP optimizer (for example HiGHS.Optimizer); " *
-                            "for solver-free heuristics use solve_simulated_annealing, zonation_ranking, or solve_greedy"))
+        throw(
+        ArgumentError(
+            "solve_plan requires a JuMP optimizer (for example HiGHS.Optimizer); " *
+                "for solver-free heuristics use solve_simulated_annealing, zonation_ranking, or solve_greedy"
+        )
+    )
     if time_limit !== nothing
         tl = Float64(time_limit)
         (isfinite(tl) && tl > 0.0) ||
@@ -975,8 +1059,10 @@ function solve_plan(prog::ConservationProgram;
     end
     if mip_gap !== nothing && prog.decision_type === :binary
         try
-            JuMP.set_optimizer_attribute(model, _MOI.RelativeGapTolerance(),
-                                         Float64(mip_gap))
+            JuMP.set_optimizer_attribute(
+                model, _MOI.RelativeGapTolerance(),
+                Float64(mip_gap)
+            )
         catch
             # Optimiser does not expose RelativeGapTolerance; continue with its default.
         end
@@ -986,9 +1072,13 @@ function solve_plan(prog::ConservationProgram;
     st = _term_status_symbol(JuMP.termination_status(model))
     primal = JuMP.primal_status(model)
     if primal != _MOI.FEASIBLE_POINT && primal != _MOI.NEARLY_FEASIBLE_POINT
-        throw(InfeasiblePlanError(st,
-                                  "programme $(typeof(prog.objective)) returned termination " *
-                                  "status :$st with primal status $primal"))
+        throw(
+            InfeasiblePlanError(
+                st,
+                "programme $(typeof(prog.objective)) returned termination " *
+                    "status :$st with primal status $primal"
+            )
+        )
     end
     if st === :time_limit
         @warn "solve_plan reached time_limit before proving optimality" objective = typeof(prog.objective)
@@ -999,8 +1089,8 @@ function solve_plan(prog::ConservationProgram;
     if prob.zones === nothing
         raw = Float64.(JuMP.value.(x_var))
         x_sel = prog.decision_type === :binary ?
-                Float64[v >= 0.5 ? 1.0 : 0.0 for v in raw] :
-                Float64[clamp(v, 0.0, 1.0) for v in raw]
+            Float64[v >= 0.5 ? 1.0 : 0.0 for v in raw] :
+            Float64[clamp(v, 0.0, 1.0) for v in raw]
         X_zone = nothing
     else
         raw = Float64.(JuMP.value.(x_var))
@@ -1016,33 +1106,42 @@ function solve_plan(prog::ConservationProgram;
         else
             clamp.(raw, 0.0, 1.0)
         end
-        x_sel = vec(sum(X_zone; dims=2))
+        x_sel = vec(sum(X_zone; dims = 2))
     end
 
-    obj_val = Float64(JuMP.objective_value(model))
+    raw_obj = JuMP.objective_value(model)
+    obj_val = if raw_obj isa Real
+        Float64(raw_obj)
+    else
+        throw(PlanSpecificationError("expected scalar objective value from JuMP model, got $(typeof(raw_obj))"))
+    end
     gap = _safe_mip_gap(model, prog.decision_type, st)
     method = prog.decision_type === :binary ? :milp : :lp
-    sol = _build_solution_from_selection(prob, x_sel, X_zone, obj_val, gap, st, elapsed,
-                                         method, prog.objective)
+    sol = _build_solution_from_selection(
+        prob, x_sel, X_zone, obj_val, gap, st, elapsed,
+        method, prog.objective
+    )
     has_positive_budget = hasproperty(prog.objective, :budget) &&
-                          prog.objective.budget > 0.0
+        prog.objective.budget > 0.0
     if sol.cost == 0.0 && prob.boundary_penalty > 0.0 && has_positive_budget
         @warn "solve_plan selected an empty reserve (cost == 0.0) despite a positive " *
-              "budget; boundary_penalty ($(prob.boundary_penalty)) likely dominates the " *
-              "primary objective scale. Use `calibrate_blm(prob, objective)` or set " *
-              "`boundary_scale = :relative` on shortfall objectives." objective = typeof(prog.objective) boundary_penalty = prob.boundary_penalty budget = prog.objective.budget
+            "budget; boundary_penalty ($(prob.boundary_penalty)) likely dominates the " *
+            "primary objective scale. Use `calibrate_blm(prob, objective)` or set " *
+            "`boundary_scale = :relative` on shortfall objectives." objective = typeof(prog.objective) boundary_penalty = prob.boundary_penalty budget = prog.objective.budget
     end
     return sol
 end
 
-function solve_plan(prob::ConservationProblem,
-                    objective::AbstractConservationObjective;
-                    optimizer,
-                    time_limit::Union{Nothing,Real}=nothing,
-                    mip_gap::Union{Nothing,Real}=nothing,
-                    boundary_formulation::Symbol=:simple,
-                    decision_type::Symbol=:binary,
-                    silent::Bool=true)
+function solve_plan(
+        prob::ConservationProblem,
+        objective::AbstractConservationObjective;
+        optimizer,
+        time_limit::Union{Nothing, Real} = nothing,
+        mip_gap::Union{Nothing, Real} = nothing,
+        boundary_formulation::Symbol = :simple,
+        decision_type::Symbol = :binary,
+        silent::Bool = true
+    )
     prog = build_program(prob, objective; boundary_formulation, decision_type)
     return solve_plan(prog; optimizer, time_limit, mip_gap, silent)
 end
