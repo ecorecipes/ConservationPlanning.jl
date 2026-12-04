@@ -19,6 +19,8 @@ using Tables
 
     include("test_problem.jl")
     include("test_programs.jl")
+    include("test_scenarios.jl")
+    include("test_dynamic_planning.jl")
     include("test_heuristics.jl")
     include("test_evaluation.jl")
     include("test_extensions.jl")

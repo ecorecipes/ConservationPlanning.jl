@@ -14,4 +14,10 @@ ConservationSolution
 build_program
 solve_plan
 calibrate_blm
+DynamicConservationProblem
+DynamicConservationProgram
+DynamicConservationSolution
+n_periods
+build_dynamic_program
+solve_dynamic_plan
 ```

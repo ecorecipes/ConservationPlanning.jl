@@ -27,4 +27,8 @@ boundary_length
 connectivity_penalty_value
 feature_representation
 persistence_probability
+gaussian_copula_scenarios
+student_t_copula_scenarios
+clayton_tail_scenarios
+precedent_shock_scenarios
 ```

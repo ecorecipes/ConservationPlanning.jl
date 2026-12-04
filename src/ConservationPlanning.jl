@@ -27,9 +27,9 @@ import EcologicalInterfaces: with_parameters, apply_action, simulate, outcome,
     parameter_draws, draw_weights, AbstractEcologicalAction,
     NoIntervention, no_intervention
 using JuMP: JuMP
-using LinearAlgebra: I, dot
+using LinearAlgebra: I, Symmetric, cholesky, dot, mul!
 using Logging: @warn
-using Random: Random, AbstractRNG, Xoshiro
+using Random: Random, AbstractRNG, Xoshiro, randexp, randn, randn!
 using SparseArrays: SparseMatrixCSC, blockdiag, dropzeros!, findnz, nonzeros, nzrange,
     rowvals, sparse, spzeros
 using Statistics: mean
@@ -53,6 +53,15 @@ export AbstractConservationObjective, MinSetObjective, MaxCoverageObjective,
     CVaRPortfolioObjective, RobustMinShortfallObjective,
     ConservationProgram, ConservationSolution, build_program, solve_plan,
     calibrate_blm
+
+# Correlated systemic-tail-shock scenario generators
+export gaussian_copula_scenarios, student_t_copula_scenarios,
+    clayton_tail_scenarios, precedent_shock_scenarios
+
+# Multi-period dynamic reserve and staged-intervention scheduling
+export DynamicConservationProblem, DynamicConservationProgram,
+    DynamicConservationSolution, n_periods,
+    build_dynamic_program, solve_dynamic_plan
 
 # Solver-free pure-Julia heuristics
 export SimulatedAnnealingResult, solve_simulated_annealing,
@@ -79,6 +88,8 @@ include("errors.jl")
 include("problem.jl")
 include("objectives.jl")
 include("programs.jl")
+include("scenarios.jl")
+include("dynamic_planning.jl")
 include("heuristics.jl")
 include("evaluation.jl")
 include("interfaces.jl")

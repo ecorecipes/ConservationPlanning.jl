@@ -1,6 +1,6 @@
 name = "ConservationPlanning"
 uuid = "1675c7a8-665c-4165-9964-cabbf8f6a906"
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Simon Frost"]
 
 [deps]

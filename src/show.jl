@@ -105,3 +105,38 @@ function Base.show(io::IO, t::FeatureSummaryTable)
         count(t.met), "/", length(t.met), " targets met)"
     )
 end
+
+function Base.show(io::IO, dprob::DynamicConservationProblem)
+    return print(
+        io, "DynamicConservationProblem(", n_units(dprob), " units × ",
+        n_features(dprob), " features, ", dprob.n_periods, " periods, δ=",
+        dprob.discount_factor, ", ", length(dprob.prerequisites), " prerequisites, ",
+        dprob.irreversible ? "irreversible" : "reversible", ")"
+    )
+end
+
+function Base.show(io::IO, dprog::DynamicConservationProgram)
+    return print(
+        io, "DynamicConservationProgram(", nameof(typeof(dprog.objective)), ", ",
+        dprog.problem.n_periods, " periods, ", dprog.decision_type, ", eval=:",
+        dprog.evaluation_mode, ", ", JuMP.num_variables(dprog.model), " vars)"
+    )
+end
+
+function Base.show(io::IO, sol::DynamicConservationSolution)
+    T = sol.problem.n_periods
+    final_sel = count(>=(0.5), view(sol.cumulative_selected, :, T))
+    print(
+        io, "DynamicConservationSolution(:", sol.method, ", status=:", sol.status,
+        ", ", T, " periods, final_active=", final_sel, "/", n_units(sol.problem),
+        ", total_cost=", round(sol.total_cost; digits = 3),
+        ", obj=", round(sol.objective_value; digits = 4)
+    )
+    if !isempty(sol.final_targets_met)
+        print(
+            io, ", final_targets=", count(sol.final_targets_met), "/",
+            length(sol.final_targets_met)
+        )
+    end
+    return print(io, ")")
+end
