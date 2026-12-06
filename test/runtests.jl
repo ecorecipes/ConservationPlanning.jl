@@ -11,6 +11,7 @@ using Tables
     # stubs are actually exercised.
     include("test_extension_stubs.jl")
 
+    using BiodiversityMetrics: BiodiversityMetrics
     using DecisionAnalysis: DecisionAnalysis
     using Graphs: Graphs
     using HiGHS: HiGHS
@@ -23,6 +24,7 @@ using Tables
     include("test_dynamic_planning.jl")
     include("test_heuristics.jl")
     include("test_evaluation.jl")
+    include("test_conception_planning.jl")
     include("test_extensions.jl")
     include("test_algebraic_laws.jl")
     include("test_validation.jl")

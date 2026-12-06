@@ -1,6 +1,7 @@
 # Stubs for weak-dependency extensions (`ext/ConservationPlanningGraphsExt.jl`,
-# `ext/ConservationPlanningDecisionAnalysisExt.jl`, and
-# `ext/ConservationPlanningResilienceCoreExt.jl`). Each throws
+# `ext/ConservationPlanningDecisionAnalysisExt.jl`,
+# `ext/ConservationPlanningResilienceCoreExt.jl`, and
+# `ext/ConservationPlanningBiodiversityMetricsExt.jl`). Each throws
 # `MissingConservationExtensionError` until its trigger package is loaded.
 
 """
@@ -126,6 +127,59 @@ function optimality_coarsening_bound(args...; kwargs...)
         MissingConservationExtensionError(
             :optimality_coarsening_bound,
             :ResilienceCore
+        )
+    )
+end
+
+"""
+    biodiversity_planning_suite(comm::AbstractMatrix{<:Real},
+                                costs::AbstractVector{<:Real};
+                                budget::Real,
+                                traits = nothing,
+                                tree = nothing,
+                                dark_method::Symbol = :beals,
+                                include_dark::Bool = true,
+                                q_orders = [0.0, 1.0, 2.0],
+                                unit_names = nothing,
+                                species_names = nothing) -> Vector{Pair{Symbol,ConservationProblem}}
+
+Construct a ready-to-solve suite of budget-constrained [`ConservationProblem`](@ref)s over
+the same `N` planning units, `costs`, and `budget` spanning contested biodiversity
+conceptions (Newman & Peres-Neto 2026, *Ecological Monographs*).
+
+Requires `BiodiversityMetrics` (`using BiodiversityMetrics`). Each returned problem has its
+budget-constrained [`MaxCoverageObjective`](@ref) attached, so the returned vector feeds
+directly into [`conception_reserve_audit`](@ref)`(suite; optimizer = HiGHS.Optimizer)`.
+
+# Conceptions generated
+- Taxonomic / species-weighting conceptions over `q_orders`:
+  - `:richness_q0` (`q = 0.0`): presence/absence species features with
+    [`AbsoluteTarget`](@ref)`(1.0)` and capped coverage, maximising exact regional species
+    richness protected by the reserve network.
+  - `:shannon_q1` (`q = 1.0`): per-site Shannon contribution weights ``c(p) = -p \\ln p``
+    via `BiodiversityMetrics.species_contributions`.
+  - `:simpson_q2` (`q = 2.0`): per-site dominance-weighted features ``c(p) = p^2`` via
+    `BiodiversityMetrics.species_contributions`.
+  - Any additional Hill order `q` in `q_orders`: per-site Hill-kernel species contributions
+    (`:hill_q...`).
+- `:dark_inclusive` (when `include_dark = true`): augments observed occupancy with
+  locally absent site-pool probabilities from
+  `BiodiversityMetrics.dark_diversity(comm; method = dark_method).dark_prob` under capped
+  `AbsoluteTarget(1.0)` complementarity coverage, capturing restoration / species-pool
+  potential.
+- `:functional_fdis` (when `traits !== nothing`): per-site Functional Dispersion
+  (`BiodiversityMetrics.functional_diversity(comm, traits).fdis`) weighted across species
+  by relative abundance.
+- `:phylogenetic_pd` (when `tree !== nothing`): exact branch-length representation features
+  derived from `BiodiversityMetrics.PhyloTree` with `feature_weights` equal to branch
+  lengths and capped `AbsoluteTarget(1.0)` coverage, maximising exact reserve-network
+  Faith's Phylogenetic Diversity (`BiodiversityMetrics.faith_pd`).
+"""
+function biodiversity_planning_suite(args...; kwargs...)
+    return throw(
+        MissingConservationExtensionError(
+            :biodiversity_planning_suite,
+            :BiodiversityMetrics
         )
     )
 end

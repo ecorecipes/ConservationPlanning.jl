@@ -8,7 +8,8 @@ and Margules–Nicholls–Pressey 1988 greedy complementarity), exact log-linear
 probabilistic persistence targets (Polasky et al. 2000; Camm et al. 2002), multi-zone
 allocation (Watts et al. 2009), asymmetric directed river-network connectivity (Hermoso et
 al. 2011), CVaR and minimax scenario-ensemble portfolios, irreplaceability analysis
-(Ferrier et al. 2000; Cabeza & Moilanen 2006), and open-region spatial composition.
+(Ferrier et al. 2000; Cabeza & Moilanen 2006), conception-pluralistic systematic reserve
+auditing (Newman & Peres-Neto 2026), and open-region spatial composition.
 
 `JuMP` is used to build solver-agnostic [`ConservationProgram`](@ref) models, while no
 solver is a hard dependency: pass any JuMP-compatible optimiser (such as `HiGHS.Optimizer`)
@@ -18,8 +19,9 @@ with zero external solver.
 
 Optional weak-dependency extensions provide graph-theoretic connectivity (`Graphs`),
 scenario-uncertainty decision analysis and pre-acquisition survey value of information
-(`DecisionAnalysis`), and provenance ledgers with optimality-gap coarsening bounds
-(`ResilienceCore`).
+(`DecisionAnalysis`), provenance ledgers with optimality-gap coarsening bounds
+(`ResilienceCore`), and contested-biodiversity conception planning suites
+(`BiodiversityMetrics`).
 """
 module ConservationPlanning
 
@@ -74,6 +76,9 @@ export FerrierResult, ferrier_irreplaceability,
     OpenConservationRegion, glue_regions, convolve_pareto_frontiers,
     FeatureSummaryTable, feature_summary, plan_summary
 
+# Conception-pluralistic systematic reserve auditing (Newman & Peres-Neto 2026)
+export ConceptionReserveAudit, conception_reserve_audit, conception_unit_table
+
 # EcologicalInterfaces adapter types & re-exported verbs
 export ReservePlanAction, PlannedConservationProblem,
     with_parameters, apply_action, simulate, outcome, parameter_draws, draw_weights,
@@ -82,16 +87,18 @@ export ReservePlanAction, PlannedConservationProblem,
 # Weak-dependency extension entry points
 export boundary_matrix_from_graph, upstream_connectivity_matrix,
     connected_reserve_components, shortest_corridor_weights,
-    portfolio_decision_problem, parcel_survey_voi, optimality_coarsening_bound
+    portfolio_decision_problem, parcel_survey_voi, optimality_coarsening_bound,
+    biodiversity_planning_suite
 
 include("errors.jl")
-include("problem.jl")
 include("objectives.jl")
+include("problem.jl")
 include("programs.jl")
 include("scenarios.jl")
 include("dynamic_planning.jl")
 include("heuristics.jl")
 include("evaluation.jl")
+include("conception_planning.jl")
 include("interfaces.jl")
 include("extensions.jl")
 include("tables.jl")

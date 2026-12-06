@@ -7,13 +7,14 @@
 Systematic conservation planning and spatial reserve design in Julia 1.13: solver-agnostic
 [JuMP](https://jump.dev) mixed-integer linear programming, pure-Julia heuristics,
 probabilistic species-persistence coverage, multi-zone allocation, asymmetric river-network
-connectivity, climate-uncertainty CVaR and robust portfolios, irreplaceability, and
-Catlab-free open-region composition.
+connectivity, climate-uncertainty CVaR and robust portfolios, irreplaceability,
+conception-pluralistic reserve auditing (Newman & Peres-Neto 2026), and Catlab-free
+open-region composition.
 
 `ConservationPlanning.jl` depends on `JuMP` (to state programmes; **no solver is a hard
 dependency**), `EcologicalInterfaces`, `Tables`, and Julia standard libraries. It is
-strictly Catlab-free (ADR 0009) and integrates optionally with `Graphs`, `DecisionAnalysis`,
-and `ResilienceCore` via weak-dependency extensions.
+strictly Catlab-free (ADR 0009) and integrates optionally with `BiodiversityMetrics`,
+`Graphs`, `DecisionAnalysis`, and `ResilienceCore` via weak-dependency extensions.
 
 ## Features
 
@@ -47,9 +48,18 @@ and `ResilienceCore` via weak-dependency extensions.
   - Budget (`pareto_frontier_budget`) and BLM (`pareto_frontier_blm`) Pareto frontiers.
   - Catlab-free `OpenConservationRegion`, associative `glue_regions` with exact
     boundary-length additivity, and tropical `convolve_pareto_frontiers`.
+- **Conception-pluralistic systematic reserve design** (Newman & Peres-Neto 2026):
+  - `conception_reserve_audit`, `ConceptionReserveAudit`, and `conception_unit_table`
+    solve and audit rival biodiversity conceptions over shared planning units, partitioning
+    sites into consensus, contested, and excluded sets alongside pairwise Jaccard overlap
+    and asymmetric cross-conception achievement and shortfall matrices.
 - **Ecosystem integration**:
   - Implements `EcologicalInterfaces` (`with_parameters`, `apply_action`, `simulate`,
     `outcome`, `parameter_draws`, `draw_weights`) for `DecisionAnalysis.outcomes`.
+  - `BiodiversityMetrics` extension: `biodiversity_planning_suite` constructs ready-to-solve
+    budget-constrained `ConservationProblem`s across `:richness_q0`, `:shannon_q1`,
+    `:simpson_q2`, `:dark_inclusive` (Beals/hypergeometric dark diversity),
+    `:functional_fdis`, and exact branch-length `:phylogenetic_pd` (Faith's PD).
   - `Graphs` extension: `boundary_matrix_from_graph`, `upstream_connectivity_matrix`,
     `connected_reserve_components`, `shortest_corridor_weights`.
   - `DecisionAnalysis` extension: `portfolio_decision_problem` (CVaR, credal sets,

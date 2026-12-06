@@ -16,6 +16,7 @@ function Base.show(io::IO, prob::ConservationProblem)
     prob.zones === nothing || print(io, ", ", n_zones(prob), " zones")
     prob.scenarios === nothing || print(io, ", ", n_scenarios(prob), " scenarios")
     prob.targets === nothing || print(io, ", ", nameof(typeof(prob.targets)))
+    prob.objective === nothing || print(io, ", ", nameof(typeof(prob.objective)))
     prob.boundary_penalty > 0.0 && print(io, ", BLM=", prob.boundary_penalty)
     prob.connectivity_penalty > 0.0 && print(io, ", conn=", prob.connectivity_penalty)
     return print(io, ")")
@@ -139,4 +140,29 @@ function Base.show(io::IO, sol::DynamicConservationSolution)
         )
     end
     return print(io, ")")
+end
+
+function Base.show(io::IO, audit::ConceptionReserveAudit)
+    K = length(audit.conception_names)
+    N = length(audit.unit_names)
+    mean_j = if K > 1
+        acc = 0.0
+        for i in 1:K, j in (i + 1):K
+            acc += audit.pairwise_jaccard[i, j]
+        end
+        acc / Float64(K * (K - 1) ÷ 2)
+    else
+        1.0
+    end
+    max_sf = isempty(audit.cross_conception_shortfall) ? 0.0 :
+        maximum(audit.cross_conception_shortfall)
+    return print(
+        io, "ConceptionReserveAudit(", K, " conceptions [",
+        join(audit.conception_names, ", "), "], ", N, " units: ",
+        length(audit.consensus_units), " consensus, ",
+        length(audit.contested_units), " contested, ",
+        length(audit.never_selected_units), " excluded; mean_jaccard=",
+        round(mean_j; digits = 3), ", max_shortfall=",
+        round(max_sf; digits = 3), ")"
+    )
 end

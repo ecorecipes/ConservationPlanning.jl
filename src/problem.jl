@@ -314,7 +314,8 @@ end
                         zones = nothing,
                         scenarios = nothing,
                         scenario_names = nothing,
-                        scenario_weights = nothing)
+                        scenario_weights = nothing,
+                        objective = nothing)
     ConservationProblem(zones::ZoneSpec; kwargs...)
 
 Immutable specification of a spatial conservation planning problem over `N` planning units
@@ -347,6 +348,10 @@ Fields:
 - `scenarios`: optional ensemble `Vector{Matrix{Float64}}` of `S` alternative `N × M`
   representation matrices representing climate or SDM uncertainty, paired with
   `scenario_names` and normalised probabilities `scenario_weights`.
+- `objective`: optional default [`AbstractConservationObjective`](@ref) attached to the
+  problem so [`solve_plan`](@ref)`(prob; optimizer)` and
+  [`conception_reserve_audit`](@ref) can solve `prob` directly without restating its
+  objective.
 """
 struct ConservationProblem
     unit_names::Vector{Symbol}
@@ -364,6 +369,7 @@ struct ConservationProblem
     scenarios::Union{Nothing, Vector{Matrix{Float64}}}
     scenario_names::Vector{Symbol}
     scenario_weights::Vector{Float64}
+    objective::Union{Nothing, AbstractConservationObjective}
 
     function ConservationProblem(
             costs::AbstractVector{<:Real},
@@ -383,7 +389,8 @@ struct ConservationProblem
                 AbstractVector{<:AbstractMatrix{<:Real}},
             } = nothing,
             scenario_names::Union{Nothing, AbstractVector} = nothing,
-            scenario_weights::Union{Nothing, AbstractVector{<:Real}} = nothing
+            scenario_weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
+            objective::Union{Nothing, AbstractConservationObjective} = nothing
         )
         N = length(costs)
         N >= 1 ||
@@ -534,7 +541,7 @@ struct ConservationProblem
 
         return new(
             unames, c, st, fnames, R, fw, targets, B, blm, W, cp, zones,
-            scen_mats, s_names, s_weights
+            scen_mats, s_names, s_weights, objective
         )
     end
 end
@@ -841,14 +848,16 @@ function _rebuild_problem(
         scenario_names = prob.scenarios === nothing ? nothing :
             prob.scenario_names,
         scenario_weights = prob.scenarios === nothing ? nothing :
-            prob.scenario_weights
+            prob.scenario_weights,
+        objective = prob.objective
     )
     return ConservationProblem(
         costs, representation;
         unit_names, feature_names, status, feature_weights,
         targets, boundary_matrix, boundary_penalty,
         connectivity_matrix, connectivity_penalty,
-        zones, scenarios, scenario_names, scenario_weights
+        zones, scenarios, scenario_names, scenario_weights,
+        objective
     )
 end
 

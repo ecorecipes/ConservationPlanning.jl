@@ -9,6 +9,7 @@
             (portfolio_decision_problem, :DecisionAnalysis),
             (parcel_survey_voi, :DecisionAnalysis),
             (optimality_coarsening_bound, :ResilienceCore),
+            (biodiversity_planning_suite, :BiodiversityMetrics),
         )
         err = try
             fn(prob)

@@ -17,6 +17,7 @@ shortest_corridor_weights
 portfolio_decision_problem
 parcel_survey_voi
 optimality_coarsening_bound
+biodiversity_planning_suite
 ```
 
 ## Exceptions

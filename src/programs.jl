@@ -1018,9 +1018,22 @@ end
                boundary_formulation::Symbol = :simple,
                decision_type::Symbol = :binary,
                silent::Bool = true) -> ConservationSolution
+    solve_plan(prob::ConservationProblem;
+               optimizer,
+               objective = nothing,
+               time_limit = nothing,
+               mip_gap = nothing,
+               boundary_formulation::Symbol = :simple,
+               decision_type::Symbol = :binary,
+               silent::Bool = true) -> ConservationSolution
 
 Solve a [`ConservationProgram`](@ref) (or build and solve one from `prob` and `objective`)
 using any JuMP-compatible `optimizer` (for example `HiGHS.Optimizer`).
+
+When `objective` is omitted in the single-argument form, `solve_plan(prob; optimizer)`
+uses `prob.objective` if attached (for example on problems built by
+[`biodiversity_planning_suite`](@ref)), or defaults to [`MinSetObjective`](@ref) when
+`prob.targets !== nothing`.
 
 Throws [`InfeasiblePlanError`](@ref) if the model has no feasible primal solution.
 """
@@ -1144,4 +1157,46 @@ function solve_plan(
     )
     prog = build_program(prob, objective; boundary_formulation, decision_type)
     return solve_plan(prog; optimizer, time_limit, mip_gap, silent)
+end
+
+function _resolve_problem_objective(
+        prob::ConservationProblem,
+        objective::Union{Nothing, AbstractConservationObjective},
+        budget::Union{Nothing, Real} = nothing
+    )
+    if objective !== nothing
+        return objective
+    elseif budget !== nothing
+        mode = prob.targets === nothing ? :uncapped : :capped
+        return MaxCoverageObjective(budget; mode)
+    elseif prob.objective !== nothing
+        return prob.objective
+    elseif prob.targets !== nothing
+        return MinSetObjective()
+    else
+        throw(
+            PlanSpecificationError(
+                "problem has neither an attached objective nor targets; pass an " *
+                    "`AbstractConservationObjective` explicitly or attach `objective` / " *
+                    "`targets` to the ConservationProblem"
+            )
+        )
+    end
+end
+
+function solve_plan(
+        prob::ConservationProblem;
+        optimizer,
+        objective::Union{Nothing, AbstractConservationObjective} = nothing,
+        time_limit::Union{Nothing, Real} = nothing,
+        mip_gap::Union{Nothing, Real} = nothing,
+        boundary_formulation::Symbol = :simple,
+        decision_type::Symbol = :binary,
+        silent::Bool = true
+    )
+    obj = _resolve_problem_objective(prob, objective)
+    return solve_plan(
+        prob, obj; optimizer, time_limit, mip_gap,
+        boundary_formulation, decision_type, silent
+    )
 end

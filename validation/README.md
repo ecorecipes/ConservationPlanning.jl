@@ -25,6 +25,7 @@ source code; only public API numerical outputs are compared through the fixture 
 |:--|:--|:--|:--|
 | Min-set (BLM sweep, locks, proportion LP), max-targets-met, max-cover, min-shortfall, min-largest-shortfall, max-utility (with/without BLM), 3-zone multi-zone + zone boundary, asymmetric connectivity, local replacement cost, Ferrier irreplaceability | R `prioritizr` 9.0.1 (`highs` 1.15.1.2, `gap = 0`) | `validation/prioritizr_reference.R` | `test/fixtures/validation/prioritizr_reference.json` |
 | Beyer (2016) pairwise & compact BLM min-set, Polasky/Camm log-linearised probabilistic coverage (incl. $p_{ij}=1$), Rockafellar–Uryasev `CVaRPortfolioObjective` & `RobustMinShortfallObjective`, transitive decayed river connectivity, global & local replacement cost | Python `scipy.optimize.milp` 1.13.1 (`numpy` 2.0.2, `mip_rel_gap = 0`) | `validation/scipy_milp_reference.py` | `test/fixtures/validation/scipy_milp_reference.json` |
+| Conception-pluralistic systematic reserve design (`ConceptionReserveAudit`, `biodiversity_planning_suite`: 6-conception richness/Shannon/Simpson/Beals dark diversity/FDis/Faith's PD suite + 3-conception `MinSetObjective` audit) | Python `scipy.optimize.milp` 1.18.1 (`numpy` 2.5.5, `mip_rel_gap = 0`) | `validation/parity_conception_planning.py` | `test/fixtures/validation/conception_planning_parity.json` |
 
 ## Versions used
 

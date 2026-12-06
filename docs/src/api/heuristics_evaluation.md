@@ -34,3 +34,11 @@ FeatureSummaryTable
 feature_summary
 plan_summary
 ```
+
+## Conception-Pluralistic Reserve Auditing
+
+```@docs
+ConceptionReserveAudit
+conception_reserve_audit
+conception_unit_table
+```

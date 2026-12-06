@@ -20,6 +20,8 @@ Catlab-free open-region compositional algebra.
   run `solve_simulated_annealing`, `zonation_ranking`, `solve_greedy`, and
   `ferrier_irreplaceability` with zero external solver.
 - Weak-dependency extensions (`ext/`):
+  - `BiodiversityMetrics` → `ConservationPlanningBiodiversityMetricsExt`
+    (`biodiversity_planning_suite`).
   - `Graphs` → `ConservationPlanningGraphsExt` (`boundary_matrix_from_graph`,
     `upstream_connectivity_matrix`, `connected_reserve_components`,
     `shortest_corridor_weights`).

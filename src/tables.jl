@@ -94,3 +94,9 @@ function Tables.rows(f::BLMFrontier)
             for i in eachindex(f.blm_values)
     ]
 end
+
+Tables.istable(::Type{ConceptionReserveAudit}) = true
+Tables.rowaccess(::Type{ConceptionReserveAudit}) = true
+function Tables.rows(audit::ConceptionReserveAudit)
+    return conception_unit_table(audit)
+end
