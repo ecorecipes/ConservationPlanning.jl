@@ -91,7 +91,7 @@ end
     ProbabilisticCoverageTarget(threshold::Real)
     ProbabilisticCoverageTarget(thresholds::AbstractVector{<:Real})
 
-Probabilistic species-persistence target (Polasky et al. 2000; Camm et al. 2002;
+Probabilistic species-persistence target via exact log-linearization (Haight, ReVelle & Snyder 2000; probabilistic coverage context: Polasky et al. 2000; Camm et al. 2002;
 Moilanen et al. 2006) for species distribution model (SDM) occurrence probabilities
 `p_{ij} ∈ [0, 1]`.
 

@@ -5,7 +5,7 @@ Systematic conservation planning and spatial reserve design in Julia: exact solv
 JuMP mixed-integer linear programming (Beyer et al. 2016; Hanson et al. 2025 `prioritizr`),
 pure-Julia heuristics (Marxan-style simulated annealing, Moilanen 2007 Core-Area Zonation,
 and Margules–Nicholls–Pressey 1988 greedy complementarity), exact log-linearized
-probabilistic persistence targets (Polasky et al. 2000; Camm et al. 2002), multi-zone
+probabilistic persistence targets (Haight, ReVelle & Snyder 2000; Polasky et al. 2000; Camm et al. 2002), multi-zone
 allocation (Watts et al. 2009), asymmetric directed river-network connectivity (Hermoso et
 al. 2011), CVaR and minimax scenario-ensemble portfolios, irreplaceability analysis
 (Ferrier et al. 2000; Cabeza & Moilanen 2006), conception-pluralistic systematic reserve

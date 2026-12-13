@@ -28,7 +28,7 @@ strictly Catlab-free (ADR 0009) and integrates optionally with `BiodiversityMetr
     (2016) exact boundary linearisations (single-zone and multi-zone).
   - `MaxCoverageObjective` (`:capped`, `:features`, `:uncapped`), `MinShortfallObjective`,
     `MinLargestShortfallObjective` (Rawlsian minimax equity), and `MaxUtilityObjective`.
-  - Exact log-linearized probabilistic persistence coverage (Polasky et al. 2000; Camm et
+  - Exact log-linearized probabilistic persistence coverage (Haight, ReVelle & Snyder 2000; probabilistic coverage context: Polasky et al. 2000; Camm et
     al. 2002): `1 - ∏_i (1 - p_{ij})^{x_i} ≥ T_j`.
   - Asymmetric upstream-to-downstream river connectivity (Hermoso et al. 2011).
   - Rockafellar–Uryasev linear `CVaRPortfolioObjective` and `RobustMinShortfallObjective`
