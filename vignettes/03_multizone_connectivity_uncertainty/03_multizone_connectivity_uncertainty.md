@@ -400,10 +400,15 @@ png_figure(plt_clim)
 ![](03_multizone_connectivity_uncertainty_files/figure-commonmark/cell-8-output-1.png)
 
 Ignoring climate uncertainty (`:nominal_only`) suffers severe shortfall
-under `:hot_dry` and `:extreme_drought`, whereas `:cvar_blend`,
-`:cvar_tail`, and `:robust_minimax` proactively protect northern refugia
-— cutting tail shortfall sharply with minimal loss under historical
-conditions.
+under `:hot_dry` (1.348) and `:extreme_drought` (2.208). By contrast,
+`:expected` and `:cvar_blend` cut `:hot_dry` shortfall sharply (to 0.117
+and 0.114) and roughly halve `:extreme_drought` shortfall (to 1.142 and
+0.996) while keeping `:historical` shortfall near zero (0 and 0.007).
+Pushing further toward worst-case protection with `:cvar_tail` and
+`:robust_minimax` trims `:extreme_drought` shortfall to 0.804 and 0.762,
+but only by incurring substantial shortfall under `:historical` (0.26
+and 0.547) and `:cool_wet` (0.271 and 0.743) conditions — illustrating a
+clear risk–performance trade-off across the climate ensemble.
 
 ## Part 4: Open-region compositional gluing and Pareto-frontier convolution
 

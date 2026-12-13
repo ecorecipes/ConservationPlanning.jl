@@ -339,9 +339,19 @@ png_figure(plt_clim)
 ```
 
 Ignoring climate uncertainty (`:nominal_only`) suffers severe shortfall under `:hot_dry`
-and `:extreme_drought`, whereas `:cvar_blend`, `:cvar_tail`, and `:robust_minimax`
-proactively protect northern refugia — cutting tail shortfall sharply with minimal loss
-under historical conditions.
+(`{julia} fmt(-dp.payoff.Q[1, 4]; digits=3)`) and `:extreme_drought` (`{julia} fmt(-dp.payoff.Q[1, 5]; digits=3)`).
+By contrast, `:expected` and `:cvar_blend` cut `:hot_dry` shortfall sharply (to
+`{julia} fmt(-dp.payoff.Q[2, 4]; digits=3)` and `{julia} fmt(-dp.payoff.Q[3, 4]; digits=3)`) and roughly halve
+`:extreme_drought` shortfall (to `{julia} fmt(-dp.payoff.Q[2, 5]; digits=3)` and
+`{julia} fmt(-dp.payoff.Q[3, 5]; digits=3)`) while keeping `:historical` shortfall near zero
+(`{julia} fmt(-dp.payoff.Q[2, 2]; digits=3)` and `{julia} fmt(-dp.payoff.Q[3, 2]; digits=3)`).
+Pushing further toward worst-case protection with `:cvar_tail` and `:robust_minimax` trims
+`:extreme_drought` shortfall to `{julia} fmt(-dp.payoff.Q[4, 5]; digits=3)` and
+`{julia} fmt(-dp.payoff.Q[5, 5]; digits=3)`, but only by incurring substantial shortfall
+under `:historical` (`{julia} fmt(-dp.payoff.Q[4, 2]; digits=3)` and
+`{julia} fmt(-dp.payoff.Q[5, 2]; digits=3)`) and `:cool_wet` (`{julia} fmt(-dp.payoff.Q[4, 1]; digits=3)` and
+`{julia} fmt(-dp.payoff.Q[5, 1]; digits=3)`) conditions — illustrating a clear risk–performance
+trade-off across the climate ensemble.
 
 ## Part 4: Open-region compositional gluing and Pareto-frontier convolution
 
