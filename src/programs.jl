@@ -333,11 +333,111 @@ function _add_boundary_terms!(
 end
 
 function _add_connectivity_terms!(model::JuMP.Model, prob::ConservationProblem, x)
-    if prob.connectivity_matrix === nothing || prob.connectivity_penalty == 0.0
+    if prob.connectivity_penalty == 0.0 ||
+            (prob.connectivity_matrix === nothing && prob.signed_connectivity === nothing)
         return JuMP.AffExpr(0.0), nothing, nothing
     end
-    W = prob.connectivity_matrix
     N = n_units(prob)
+    Z = n_zones(prob)
+    xtot = if prob.zones === nothing
+        [JuMP.AffExpr(0.0, x[i] => 1.0) for i in 1:N]
+    else
+        [sum(x[i, z] for z in 1:Z) for i in 1:N]
+    end
+
+    if prob.signed_connectivity !== nothing
+        scp = prob.signed_connectivity
+        expr = JuMP.AffExpr(0.0)
+        pos_arcs = Tuple{Int, Int, Float64}[]
+        if scp.positive_penalty > 0.0
+            Wp = scp.positive_weights
+            rows = rowvals(Wp)
+            vals = nonzeros(Wp)
+            if scp.asymmetric_positive
+                in_deg = zeros(Float64, N)
+                for k in 1:N
+                    for idx in nzrange(Wp, k)
+                        i = rows[idx]
+                        i == k && continue
+                        w = scp.positive_penalty * vals[idx]
+                        w > 0.0 || continue
+                        in_deg[k] += w
+                        push!(pos_arcs, (i, k, w))
+                    end
+                end
+                for k in 1:N
+                    in_deg[k] == 0.0 && continue
+                    JuMP.add_to_expression!(expr, in_deg[k], xtot[k])
+                end
+            else
+                # Symmetric positive corridors: ∑_{i < k} w_sym * (x_i + x_k - 2 min(x_i, x_k))
+                sym_pairs = Dict{Tuple{Int, Int}, Float64}()
+                for k in 1:N
+                    for idx in nzrange(Wp, k)
+                        i = rows[idx]
+                        i == k && continue
+                        w = scp.positive_penalty * vals[idx]
+                        w > 0.0 || continue
+                        a, b = i < k ? (i, k) : (k, i)
+                        sym_pairs[(a, b)] = get(sym_pairs, (a, b), 0.0) + w
+                    end
+                end
+                for ((a, b), w) in sym_pairs
+                    JuMP.add_to_expression!(expr, w, xtot[a])
+                    JuMP.add_to_expression!(expr, w, xtot[b])
+                    push!(pos_arcs, (a, b, 2.0 * w))
+                end
+            end
+        end
+
+        neg_pairs = Tuple{Int, Int, Float64}[]
+        if scp.negative_penalty > 0.0
+            Wn = scp.negative_weights
+            rows_n = rowvals(Wn)
+            vals_n = nonzeros(Wn)
+            np_dict = Dict{Tuple{Int, Int}, Float64}()
+            for k in 1:N
+                for idx in nzrange(Wn, k)
+                    i = rows_n[idx]
+                    i == k && continue
+                    w = scp.negative_penalty * vals_n[idx]
+                    w > 0.0 || continue
+                    a, b = i < k ? (i, k) : (k, i)
+                    np_dict[(a, b)] = get(np_dict, (a, b), 0.0) + w
+                end
+            end
+            for ((a, b), w) in np_dict
+                push!(neg_pairs, (a, b, w))
+            end
+        end
+
+        Ep = length(pos_arcs)
+        En = length(neg_pairs)
+        (Ep == 0 && En == 0) && return expr, nothing, nothing
+
+        E = Ep + En
+        v = JuMP.@variable(model, [1:E], lower_bound = 0.0, upper_bound = 1.0, base_name = "v")
+        c_le1 = Vector{JuMP.ConstraintRef}(undef, E)
+        c_le2 = Vector{JuMP.ConstraintRef}(undef, E)
+        c_ge = Vector{JuMP.ConstraintRef}(undef, E)
+        for (e, (i, k, w)) in enumerate(pos_arcs)
+            c_le1[e] = JuMP.@constraint(model, v[e] <= xtot[i])
+            c_le2[e] = JuMP.@constraint(model, v[e] <= xtot[k])
+            c_ge[e] = JuMP.@constraint(model, v[e] >= xtot[i] + xtot[k] - 1.0)
+            JuMP.add_to_expression!(expr, -w, v[e])
+        end
+        for (idx_n, (i, k, w)) in enumerate(neg_pairs)
+            e = Ep + idx_n
+            c_le1[e] = JuMP.@constraint(model, v[e] <= xtot[i])
+            c_le2[e] = JuMP.@constraint(model, v[e] <= xtot[k])
+            c_ge[e] = JuMP.@constraint(model, v[e] >= xtot[i] + xtot[k] - 1.0)
+            JuMP.add_to_expression!(expr, w, v[e])
+        end
+        return expr, v, (; conn_le1 = c_le1, conn_le2 = c_le2, conn_ge = c_ge)
+    end
+
+    W = prob.connectivity_matrix
+    W === nothing && return JuMP.AffExpr(0.0), nothing, nothing
     rows = rowvals(W)
     vals = nonzeros(W)
     in_deg = zeros(Float64, N)
@@ -353,13 +453,6 @@ function _add_connectivity_terms!(model::JuMP.Model, prob::ConservationProblem, 
         end
     end
     isempty(arcs) && return JuMP.AffExpr(0.0), nothing, nothing
-
-    Z = n_zones(prob)
-    xtot = if prob.zones === nothing
-        [JuMP.AffExpr(0.0, x[i] => 1.0) for i in 1:N]
-    else
-        [sum(x[i, z] for z in 1:Z) for i in 1:N]
-    end
 
     expr = JuMP.AffExpr(0.0)
     for k in 1:N
@@ -618,7 +711,8 @@ function build_program(
     if prob.boundary_penalty > 0.0 && prob.boundary_matrix !== nothing
         JuMP.add_to_expression!(penalty_expr, prob.boundary_penalty / b_divisor, b_expr)
     end
-    if prob.connectivity_penalty > 0.0 && prob.connectivity_matrix !== nothing
+    if prob.connectivity_penalty > 0.0 &&
+            (prob.connectivity_matrix !== nothing || prob.signed_connectivity !== nothing)
         JuMP.add_to_expression!(penalty_expr, prob.connectivity_penalty, c_expr)
     end
 

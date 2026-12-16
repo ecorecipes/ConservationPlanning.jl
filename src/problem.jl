@@ -285,6 +285,106 @@ function _validate_connectivity_matrix(W::AbstractMatrix{<:Real}, N::Int)
     return sparse(I_idx[keep], J_idx[keep], V_val[keep], N, N)
 end
 
+"""
+    SignedConnectivityPenalty(W_pos, W_neg; positive_penalty = 1.0,
+                              negative_penalty = 1.0, asymmetric_positive = true)
+    SignedConnectivityPenalty(W_signed; positive_penalty = 1.0,
+                              negative_penalty = positive_penalty,
+                              asymmetric_positive = true)
+
+Signed corridor connectivity penalty supporting **both** beneficial dispersal/rescue
+corridors (`positive_weights`, `W⁺ ≥ 0`) and antagonistic containment/spillover corridors
+(`negative_weights`, `W⁻ ≥ 0`, where connectivity enables pathogen leakage or maladaptive
+strain spillover into refuges).
+
+For a selection vector `x ∈ [0, 1]^N`:
+- Positive corridors penalise broken beneficial links:
+  - Asymmetric (`asymmetric_positive = true`, default):
+    ``C_+(x) = \\sum_{i \\ne k} W^+_{ik} (x_k - \\min(x_i, x_k))``;
+  - Symmetric (`asymmetric_positive = false`):
+    ``C_+(x) = \\sum_{i < k} (W^+_{ik} + W^+_{ki}) (x_i + x_k - 2 \\min(x_i, x_k))``.
+- Negative corridors penalise co-selecting hazardous/spillover-linked units:
+  ``C_-(x) = \\sum_{i \\ne k} W^-_{ik} \\min(x_i, x_k)`` (equal to
+  ``\\sum_{i \\ne k} W^-_{ik} x_i x_k`` on binary `x ∈ {0, 1}^N`).
+- Total penalty: `positive_penalty * C_+(x) + negative_penalty * C_-(x)`.
+
+Attach to a [`ConservationProblem`](@ref) via [`with_connectivity_penalty`](@ref) or the
+`signed_connectivity` keyword argument.
+"""
+struct SignedConnectivityPenalty
+    positive_weights::SparseMatrixCSC{Float64, Int}
+    negative_weights::SparseMatrixCSC{Float64, Int}
+    positive_penalty::Float64
+    negative_penalty::Float64
+    asymmetric_positive::Bool
+
+    function SignedConnectivityPenalty(
+            W_pos::AbstractMatrix{<:Real},
+            W_neg::AbstractMatrix{<:Real};
+            positive_penalty::Real = 1.0,
+            negative_penalty::Real = 1.0,
+            asymmetric_positive::Bool = true
+        )
+        N, Nc = size(W_pos)
+        (N >= 1 && N == Nc) ||
+            throw(PlanSpecificationError("positive_weights must be a non-empty square matrix, got $(size(W_pos))"))
+        size(W_neg) == (N, N) ||
+            throw(PlanSpecificationError("negative_weights must match positive_weights size ($N, $N), got $(size(W_neg))"))
+        lp = Float64(positive_penalty)
+        ln = Float64(negative_penalty)
+        (isfinite(lp) && lp >= 0.0) ||
+            throw(ArgumentError("positive_penalty must be finite and nonnegative, got $positive_penalty"))
+        (isfinite(ln) && ln >= 0.0) ||
+            throw(ArgumentError("negative_penalty must be finite and nonnegative, got $negative_penalty"))
+        Wp = _validate_connectivity_matrix(W_pos, N)
+        Wn = _validate_connectivity_matrix(W_neg, N)
+        return new(Wp, Wn, lp, ln, asymmetric_positive)
+    end
+end
+
+function SignedConnectivityPenalty(
+        W_signed::AbstractMatrix{<:Real};
+        positive_penalty::Real = 1.0,
+        negative_penalty::Real = positive_penalty,
+        asymmetric_positive::Bool = true
+    )
+    N, Nc = size(W_signed)
+    (N >= 1 && N == Nc) ||
+        throw(PlanSpecificationError("W_signed must be a non-empty square matrix, got $(size(W_signed))"))
+    S = SparseMatrixCSC{Float64, Int}(W_signed)
+    I_p = Int[]
+    J_p = Int[]
+    V_p = Float64[]
+    I_n = Int[]
+    J_n = Int[]
+    V_n = Float64[]
+    I_all, J_all, V_all = findnz(S)
+    for idx in eachindex(V_all)
+        v = V_all[idx]
+        isfinite(v) || throw(ArgumentError("W_signed entries must be finite, got $v"))
+        i = I_all[idx]
+        j = J_all[idx]
+        i == j && continue
+        if v > 0.0
+            push!(I_p, i)
+            push!(J_p, j)
+            push!(V_p, v)
+        elseif v < 0.0
+            push!(I_n, i)
+            push!(J_n, j)
+            push!(V_n, -v)
+        end
+    end
+    Wp = sparse(I_p, J_p, V_p, N, N)
+    Wn = sparse(I_n, J_n, V_n, N, N)
+    return SignedConnectivityPenalty(
+        Wp, Wn;
+        positive_penalty = positive_penalty,
+        negative_penalty = negative_penalty,
+        asymmetric_positive = asymmetric_positive
+    )
+end
+
 function _validate_target_dim(targets::_TargetUnion, M::Int)
     targets === nothing && return nothing
     if targets isa RelativeTarget
@@ -365,6 +465,7 @@ struct ConservationProblem
     boundary_penalty::Float64
     connectivity_matrix::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     connectivity_penalty::Float64
+    signed_connectivity::Union{Nothing, SignedConnectivityPenalty}
     zones::Union{Nothing, ZoneSpec}
     scenarios::Union{Nothing, Vector{Matrix{Float64}}}
     scenario_names::Vector{Symbol}
@@ -383,6 +484,7 @@ struct ConservationProblem
             boundary_penalty::Real = 0.0,
             connectivity_matrix::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
             connectivity_penalty::Real = 0.0,
+            signed_connectivity::Union{Nothing, SignedConnectivityPenalty} = nothing,
             zones::Union{Nothing, ZoneSpec} = nothing,
             scenarios::Union{
                 Nothing,
@@ -483,6 +585,19 @@ struct ConservationProblem
             throw(ArgumentError("connectivity_penalty must be finite and nonnegative, got $connectivity_penalty"))
         W = connectivity_matrix === nothing ? nothing :
             _validate_connectivity_matrix(connectivity_matrix, N)
+        if signed_connectivity !== nothing
+            size(signed_connectivity.positive_weights) == (N, N) ||
+                throw(
+                PlanSpecificationError(
+                    "signed_connectivity size $(size(signed_connectivity.positive_weights)) " *
+                        "must match n_units = $N"
+                )
+            )
+            if cp == 0.0 &&
+                    (signed_connectivity.positive_penalty > 0.0 || signed_connectivity.negative_penalty > 0.0)
+                cp = 1.0
+            end
+        end
 
         if zones !== nothing
             size(zones.costs, 1) == N ||
@@ -540,7 +655,7 @@ struct ConservationProblem
         end
 
         return new(
-            unames, c, st, fnames, R, fw, targets, B, blm, W, cp, zones,
+            unames, c, st, fnames, R, fw, targets, B, blm, W, cp, signed_connectivity, zones,
             scen_mats, s_names, s_weights, objective
         )
     end
@@ -843,6 +958,7 @@ function _rebuild_problem(
         boundary_penalty = prob.boundary_penalty,
         connectivity_matrix = prob.connectivity_matrix,
         connectivity_penalty = prob.connectivity_penalty,
+        signed_connectivity = prob.signed_connectivity,
         zones = prob.zones,
         scenarios = prob.scenarios,
         scenario_names = prob.scenarios === nothing ? nothing :
@@ -855,7 +971,7 @@ function _rebuild_problem(
         costs, representation;
         unit_names, feature_names, status, feature_weights,
         targets, boundary_matrix, boundary_penalty,
-        connectivity_matrix, connectivity_penalty,
+        connectivity_matrix, connectivity_penalty, signed_connectivity,
         zones, scenarios, scenario_names, scenario_weights,
         objective
     )
@@ -970,17 +1086,42 @@ end
 """
     with_connectivity_penalty(prob::ConservationProblem, penalty::Real;
                               connectivity_matrix = prob.connectivity_matrix) -> ConservationProblem
+    with_connectivity_penalty(prob::ConservationProblem,
+                              signed::SignedConnectivityPenalty;
+                              scale::Real = 1.0) -> ConservationProblem
 
-Return a new [`ConservationProblem`](@ref) with asymmetric connectivity penalty weight
-`penalty ≥ 0` and optional updated `connectivity_matrix`.
+Return a new [`ConservationProblem`](@ref) with either:
+- an unsigned asymmetric connectivity penalty weight `penalty ≥ 0` and optional updated
+  `connectivity_matrix`; or
+- a [`SignedConnectivityPenalty`](@ref) combining beneficial dispersal/rescue corridors and
+  antagonistic containment/spillover corridors (optionally scaled globally by `scale ≥ 0`).
 """
 function with_connectivity_penalty(
         prob::ConservationProblem, penalty::Real;
         connectivity_matrix = prob.connectivity_matrix
     )
+    sc = connectivity_matrix === prob.connectivity_matrix ? prob.signed_connectivity : nothing
     return _rebuild_problem(
         prob; connectivity_penalty = penalty,
-        connectivity_matrix = connectivity_matrix
+        connectivity_matrix = connectivity_matrix,
+        signed_connectivity = sc
+    )
+end
+
+function with_connectivity_penalty(
+        prob::ConservationProblem,
+        signed::SignedConnectivityPenalty;
+        scale::Real = 1.0
+    )
+    sf = Float64(scale)
+    (isfinite(sf) && sf >= 0.0) ||
+        throw(ArgumentError("scale must be finite and nonnegative, got $scale"))
+    cp = (signed.positive_penalty > 0.0 || signed.negative_penalty > 0.0) ? sf : 0.0
+    return _rebuild_problem(
+        prob;
+        connectivity_matrix = nothing,
+        connectivity_penalty = cp,
+        signed_connectivity = signed
     )
 end
 
@@ -1149,12 +1290,94 @@ function connectivity_penalty_value(W::AbstractMatrix{<:Real}, x::AbstractVector
     return connectivity_penalty_value(SparseMatrixCSC{Float64, Int}(W), x)
 end
 
+"""
+    signed_connectivity_components(scp::SignedConnectivityPenalty,
+                                   x::AbstractVector{<:Real}) -> NamedTuple
+
+Decompose a [`SignedConnectivityPenalty`](@ref) evaluated on selection vector `x ∈ [0, 1]^N`
+into its beneficial-corridor (`positive`, `weighted_positive`) and containment/spillover
+(`negative`, `weighted_negative`) components, plus `total = weighted_positive + weighted_negative`.
+"""
+function signed_connectivity_components(
+        scp::SignedConnectivityPenalty,
+        x::AbstractVector{<:Real}
+    )
+    Wp = scp.positive_weights
+    Wn = scp.negative_weights
+    N = size(Wp, 1)
+    length(x) == N ||
+        throw(ArgumentError("selection length $(length(x)) must match signed connectivity size $N"))
+
+    pos = 0.0
+    if scp.asymmetric_positive
+        rows = rowvals(Wp)
+        vals = nonzeros(Wp)
+        for k in 1:N
+            xk = Float64(x[k])
+            for idx in nzrange(Wp, k)
+                i = rows[idx]
+                i == k && continue
+                pos += vals[idx] * (xk - min(Float64(x[i]), xk))
+            end
+        end
+    else
+        rows = rowvals(Wp)
+        vals = nonzeros(Wp)
+        for k in 1:N
+            xk = Float64(x[k])
+            for idx in nzrange(Wp, k)
+                i = rows[idx]
+                i == k && continue
+                xi = Float64(x[i])
+                pos += vals[idx] * abs(xi - xk)
+            end
+        end
+    end
+    pos = max(0.0, pos)
+
+    neg = 0.0
+    rows_n = rowvals(Wn)
+    vals_n = nonzeros(Wn)
+    for k in 1:N
+        xk = Float64(x[k])
+        for idx in nzrange(Wn, k)
+            i = rows_n[idx]
+            i == k && continue
+            neg += vals_n[idx] * min(Float64(x[i]), xk)
+        end
+    end
+    neg = max(0.0, neg)
+
+    wpos = scp.positive_penalty * pos
+    wneg = scp.negative_penalty * neg
+    return (;
+        positive = pos,
+        negative = neg,
+        weighted_positive = wpos,
+        weighted_negative = wneg,
+        total = wpos + wneg,
+    )
+end
+
+function connectivity_penalty_value(
+        scp::SignedConnectivityPenalty,
+        x::AbstractVector{<:Real}
+    )
+    return signed_connectivity_components(scp, x).total
+end
+
 function connectivity_penalty_value(prob::ConservationProblem, x::AbstractVector{<:Real})
+    if prob.signed_connectivity !== nothing
+        return connectivity_penalty_value(prob.signed_connectivity, x)
+    end
     prob.connectivity_matrix === nothing && return 0.0
     return connectivity_penalty_value(prob.connectivity_matrix, x)
 end
 
 function connectivity_penalty_value(prob::ConservationProblem, X::AbstractMatrix{<:Real})
+    if prob.signed_connectivity !== nothing
+        return connectivity_penalty_value(prob.signed_connectivity, vec(sum(X; dims = 2)))
+    end
     prob.connectivity_matrix === nothing && return 0.0
     return connectivity_penalty_value(prob.connectivity_matrix, vec(sum(X; dims = 2)))
 end

@@ -59,8 +59,50 @@ function _extract_conn_adj(prob::ConservationProblem)
     N = n_units(prob)
     in_nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
     out_nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
+    neg_nbrs = [Tuple{Int, Float64}[] for _ in 1:N]
+    if prob.signed_connectivity !== nothing
+        scp = prob.signed_connectivity
+        if scp.positive_penalty > 0.0
+            Wp = scp.positive_weights
+            rows = rowvals(Wp)
+            vals = nonzeros(Wp)
+            for k in 1:N
+                for idx in nzrange(Wp, k)
+                    i = rows[idx]
+                    i == k && continue
+                    w = scp.positive_penalty * vals[idx]
+                    w > 0.0 || continue
+                    if scp.asymmetric_positive
+                        push!(in_nbrs[k], (i, w))
+                        push!(out_nbrs[i], (k, w))
+                    else
+                        push!(in_nbrs[k], (i, w))
+                        push!(out_nbrs[i], (k, w))
+                        push!(in_nbrs[i], (k, w))
+                        push!(out_nbrs[k], (i, w))
+                    end
+                end
+            end
+        end
+        if scp.negative_penalty > 0.0
+            Wn = scp.negative_weights
+            rows_n = rowvals(Wn)
+            vals_n = nonzeros(Wn)
+            for k in 1:N
+                for idx in nzrange(Wn, k)
+                    i = rows_n[idx]
+                    i == k && continue
+                    w = scp.negative_penalty * vals_n[idx]
+                    w > 0.0 || continue
+                    push!(neg_nbrs[i], (k, w))
+                    push!(neg_nbrs[k], (i, w))
+                end
+            end
+        end
+        return in_nbrs, out_nbrs, neg_nbrs
+    end
     W = prob.connectivity_matrix
-    W === nothing && return in_nbrs, out_nbrs
+    W === nothing && return in_nbrs, out_nbrs, neg_nbrs
     rows = rowvals(W)
     vals = nonzeros(W)
     for k in 1:N
@@ -73,7 +115,7 @@ function _extract_conn_adj(prob::ConservationProblem)
             push!(out_nbrs[i], (k, wik))
         end
     end
-    return in_nbrs, out_nbrs
+    return in_nbrs, out_nbrs, neg_nbrs
 end
 
 function _extract_unit_features(A::SparseMatrixCSC{Float64, Int})
@@ -157,6 +199,7 @@ function _sa_flip_delta(
         cpen::Float64,
         in_nbrs::Vector{Vector{Tuple{Int, Float64}}},
         out_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        neg_nbrs::Vector{Vector{Tuple{Int, Float64}}},
         unit_feats::Vector{Vector{Tuple{Int, Float64}}},
         L::Vector{Float64}, spf_vec::Vector{Float64}
     )
@@ -182,7 +225,11 @@ function _sa_flip_delta(
         for (k, wik) in out_nbrs[i]
             x[k] && (outgoing_active += wik)
         end
-        d_conn = sign * (incoming_missing - outgoing_active)
+        neg_active = 0.0
+        for (k, wneg) in neg_nbrs[i]
+            x[k] && (neg_active += wneg)
+        end
+        d_conn = sign * (incoming_missing - outgoing_active + neg_active)
     end
 
     d_pen = 0.0
@@ -234,6 +281,7 @@ function _run_single_sa(
         b_nbrs::Vector{Vector{Tuple{Int, Float64}}},
         in_nbrs::Vector{Vector{Tuple{Int, Float64}}},
         out_nbrs::Vector{Vector{Tuple{Int, Float64}}},
+        neg_nbrs::Vector{Vector{Tuple{Int, Float64}}},
         unit_feats::Vector{Vector{Tuple{Int, Float64}}},
         available::Vector{Int},
         iterations::Int,
@@ -276,7 +324,7 @@ function _run_single_sa(
             i = available[rand(rng, 1:n_avail)]
             dE = _sa_flip_delta(
                 i, x, rep, costs, blm, perim, b_nbrs, cpen,
-                in_nbrs, out_nbrs, unit_feats, L, spf_vec
+                in_nbrs, out_nbrs, neg_nbrs, unit_feats, L, spf_vec
             )
             sample_sum += abs(dE)
         end
@@ -293,7 +341,7 @@ function _run_single_sa(
         i = available[rand(rng, 1:n_avail)]
         dE = _sa_flip_delta(
             i, x, rep, costs, blm, perim, b_nbrs, cpen,
-            in_nbrs, out_nbrs, unit_feats, L, spf_vec
+            in_nbrs, out_nbrs, neg_nbrs, unit_feats, L, spf_vec
         )
         if dE <= 0.0 || rand(rng) < exp(-dE / T)
             _sa_apply_flip!(i, x, rep, unit_feats)
@@ -317,7 +365,7 @@ function _run_single_sa(
             for i in available
                 dE = _sa_flip_delta(
                     i, x, rep, costs, blm, perim, b_nbrs, cpen,
-                    in_nbrs, out_nbrs, unit_feats, L, spf_vec
+                    in_nbrs, out_nbrs, neg_nbrs, unit_feats, L, spf_vec
                 )
                 if dE < -1.0e-10
                     _sa_apply_flip!(i, x, rep, unit_feats)
@@ -393,7 +441,7 @@ function solve_simulated_annealing(
     t_start = time()
     A, L = _effective_linear_system(prob, Matrix{Float64}(prob.representation))
     perim, b_nbrs = _extract_boundary_adj(prob)
-    in_nbrs, out_nbrs = _extract_conn_adj(prob)
+    in_nbrs, out_nbrs, neg_nbrs = _extract_conn_adj(prob)
     unit_feats = _extract_unit_features(A)
     spf_vec = _calibrate_spf(prob, A, L, perim, spf)
     available = [i for i in 1:n_units(prob) if prob.status[i] === :available]
@@ -408,7 +456,7 @@ function solve_simulated_annealing(
         sub_rng = Xoshiro(r_seed)
         r_t = @elapsed begin
             s_r, e_r = _run_single_sa(
-                prob, A, L, spf_vec, perim, b_nbrs, in_nbrs, out_nbrs,
+                prob, A, L, spf_vec, perim, b_nbrs, in_nbrs, out_nbrs, neg_nbrs,
                 unit_feats, available, Int(iterations), t0, tf,
                 iterative_improvement, sub_rng
             )

@@ -25,6 +25,7 @@ using Tables
     include("test_heuristics.jl")
     include("test_evaluation.jl")
     include("test_conception_planning.jl")
+    include("test_p2_gaps.jl")
     include("test_extensions.jl")
     include("test_algebraic_laws.jl")
     include("test_validation.jl")

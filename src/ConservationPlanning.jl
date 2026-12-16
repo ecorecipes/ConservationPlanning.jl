@@ -43,11 +43,12 @@ export ConservationPlanningError, InfeasiblePlanError, PlanSpecificationError,
 
 # Problem specification, targets, zones, and spatial matrix helpers
 export AbstractTarget, RelativeTarget, AbsoluteTarget, ProbabilisticCoverageTarget,
-    ZoneSpec, ConservationProblem, n_units, n_features, n_zones, n_scenarios,
-    feature_totals, resolve_targets, grid_boundary_matrix, river_connectivity_matrix,
-    lock_in, lock_out, with_targets, with_boundary_penalty, with_connectivity_penalty,
-    with_scenarios, with_zones, boundary_length, connectivity_penalty_value,
-    feature_representation, persistence_probability
+    ZoneSpec, SignedConnectivityPenalty, ConservationProblem, n_units, n_features, n_zones,
+    n_scenarios, feature_totals, resolve_targets, grid_boundary_matrix,
+    river_connectivity_matrix, lock_in, lock_out, with_targets, with_boundary_penalty,
+    with_connectivity_penalty, with_scenarios, with_zones, boundary_length,
+    connectivity_penalty_value, signed_connectivity_components, feature_representation,
+    persistence_probability
 
 # Objectives, solver-agnostic JuMP programmes, and solutions
 export AbstractConservationObjective, MinSetObjective, MaxCoverageObjective,
@@ -74,6 +75,7 @@ export FerrierResult, ferrier_irreplaceability,
     ReplacementCostResult, replacement_cost_irreplaceability,
     BudgetFrontier, pareto_frontier_budget, BLMFrontier, pareto_frontier_blm,
     OpenConservationRegion, glue_regions, convolve_pareto_frontiers,
+    JurisdictionalGameResult, jurisdictional_region_game,
     FeatureSummaryTable, feature_summary, plan_summary
 
 # Conception-pluralistic systematic reserve auditing (Newman & Peres-Neto 2026)

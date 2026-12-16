@@ -508,7 +508,8 @@ function build_dynamic_program(
     b_divisor = _boundary_scale_divisor(prob, objective)
     penalty_expr = JuMP.AffExpr(0.0)
     has_bpen = prob.boundary_penalty > 0.0 && prob.boundary_matrix !== nothing
-    has_cpen = prob.connectivity_penalty > 0.0 && prob.connectivity_matrix !== nothing
+    has_cpen = prob.connectivity_penalty > 0.0 &&
+        (prob.connectivity_matrix !== nothing || prob.signed_connectivity !== nothing)
     if has_bpen
         u_list = Any[]
         for t in eval_periods

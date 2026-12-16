@@ -971,3 +971,755 @@ function plan_summary(sol::ConservationSolution)
         mip_gap = sol.mip_gap, solve_time = sol.solve_time,
     )
 end
+
+# ==============================================================================
+# 5. Multi-Jurisdiction Conservation Game (Unilateral vs Nash vs Coordinated)
+# ==============================================================================
+
+"""
+    JurisdictionalGameResult
+
+Immutable summary returned by [`jurisdictional_region_game`](@ref) comparing unilateral
+regional planning, non-cooperative Nash best-response equilibrium, and coordinated joint
+conservation planning across `K ≥ 2` jurisdictions with cross-boundary spillover or
+shared-pool externalities.
+
+Fields:
+- `n_jurisdictions::Int`: number of jurisdictions `K ≥ 2`.
+- `jurisdiction_names::Vector{Symbol}`: jurisdiction labels.
+- `unit_partition::Vector{Vector{Int}}`: planning-unit indices owned by each jurisdiction.
+- `unilateral_selection::Vector{Float64}`: joint binary selection vector obtained when each
+  jurisdiction plans independently (ignoring neighbours' actions).
+- `nash_selection::Vector{Float64}`: joint binary selection vector at pure-strategy Nash
+  equilibrium reached via iterated regional best responses.
+- `coordinated_selection::Vector{Float64}`: joint binary selection vector maximising total
+  social welfare across all `K` jurisdictions.
+- `unilateral_regional_payoffs::Vector{Float64}`: realised regional payoffs under
+  `unilateral_selection`.
+- `nash_regional_payoffs::Vector{Float64}`: realised regional payoffs under `nash_selection`.
+- `coordinated_regional_payoffs::Vector{Float64}`: realised regional payoffs under
+  `coordinated_selection`.
+- `unilateral_welfare::Float64`: total social welfare `∑_k U_k(x_unil)`.
+- `nash_welfare::Float64`: total social welfare `∑_k U_k(x_nash)`.
+- `coordinated_welfare::Float64`: total social welfare `∑_k U_k(x_coord)`.
+- `coordination_gap::Float64`: welfare lost to non-cooperative governance
+  `max(0.0, coordinated_welfare - nash_welfare)`.
+- `unilateral_coordination_gap::Float64`: welfare lost to myopic unilateral planning
+  `max(0.0, coordinated_welfare - unilateral_welfare)`.
+- `price_of_anarchy::Float64`: `coordinated_welfare / nash_welfare` (`1.0` when
+  `coordination_gap ≈ 0`; `Inf` when `coordinated_welfare > 0` and `nash_welfare <= 0`).
+- `unilateral_price_of_anarchy::Float64`: `coordinated_welfare / unilateral_welfare`.
+- `nash_converged::Bool`: whether iterated best-response dynamics reached an exact pure
+  Nash equilibrium within `max_br_iters`.
+- `nash_iterations::Int`: number of best-response sweeps performed.
+- `cross_boundary_externality::NamedTuple`: realised net cross-boundary spillover /
+  connectivity / boundary externality sums at `(:unilateral, :nash, :coordinated)`.
+"""
+struct JurisdictionalGameResult
+    n_jurisdictions::Int
+    jurisdiction_names::Vector{Symbol}
+    unit_partition::Vector{Vector{Int}}
+    unilateral_selection::Vector{Float64}
+    nash_selection::Vector{Float64}
+    coordinated_selection::Vector{Float64}
+    unilateral_regional_payoffs::Vector{Float64}
+    nash_regional_payoffs::Vector{Float64}
+    coordinated_regional_payoffs::Vector{Float64}
+    unilateral_welfare::Float64
+    nash_welfare::Float64
+    coordinated_welfare::Float64
+    coordination_gap::Float64
+    unilateral_coordination_gap::Float64
+    price_of_anarchy::Float64
+    unilateral_price_of_anarchy::Float64
+    nash_converged::Bool
+    nash_iterations::Int
+    cross_boundary_externality::NamedTuple
+end
+
+function _parse_jurisdictions(
+        N::Int,
+        jurisdictions::AbstractVector,
+        jurisdiction_names::Union{Nothing, AbstractVector}
+    )
+    if !isempty(jurisdictions) && first(jurisdictions) isa AbstractVector
+        K = length(jurisdictions)
+        K >= 2 || throw(PlanSpecificationError("jurisdictional_region_game requires K >= 2 jurisdictions, got $K"))
+        seen = falses(N)
+        partition = Vector{Vector{Int}}(undef, K)
+        owner = zeros(Int, N)
+        for k in 1:K
+            idxs = Int[Int(i) for i in jurisdictions[k]]
+            isempty(idxs) &&
+                throw(PlanSpecificationError("jurisdiction $k has no planning units"))
+            for i in idxs
+                (1 <= i <= N) ||
+                    throw(PlanSpecificationError("unit index $i in jurisdiction $k out of bounds 1:$N"))
+                seen[i] &&
+                    throw(PlanSpecificationError("unit index $i assigned to multiple jurisdictions"))
+                seen[i] = true
+                owner[i] = k
+            end
+            partition[k] = sort!(unique!(idxs))
+        end
+        all(seen) ||
+            throw(PlanSpecificationError("jurisdictions must partition all 1:$N planning units"))
+        jnames = if jurisdiction_names === nothing
+            Symbol[Symbol(:region_, k) for k in 1:K]
+        else
+            length(jurisdiction_names) == K ||
+                throw(PlanSpecificationError("jurisdiction_names length ($(length(jurisdiction_names))) must match K = $K"))
+            Symbol[Symbol(s) for s in jurisdiction_names]
+        end
+        return K, jnames, partition, owner
+    else
+        length(jurisdictions) == N ||
+            throw(PlanSpecificationError("jurisdictions length ($(length(jurisdictions))) must match n_units = $N"))
+        label_to_k = Dict{Symbol, Int}()
+        jnames = Symbol[]
+        partition = Vector{Int}[]
+        owner = Vector{Int}(undef, N)
+        for i in 1:N
+            lbl = Symbol(jurisdictions[i])
+            if !haskey(label_to_k, lbl)
+                push!(jnames, lbl)
+                push!(partition, Int[])
+                label_to_k[lbl] = length(jnames)
+            end
+            k = label_to_k[lbl]
+            push!(partition[k], i)
+            owner[i] = k
+        end
+        K = length(jnames)
+        K >= 2 || throw(PlanSpecificationError("jurisdictional_region_game requires K >= 2 distinct jurisdictions, got $K"))
+        if jurisdiction_names !== nothing
+            length(jurisdiction_names) == K ||
+                throw(PlanSpecificationError("jurisdiction_names length ($(length(jurisdiction_names))) must match K = $K"))
+            jnames = Symbol[Symbol(s) for s in jurisdiction_names]
+        end
+        return K, jnames, partition, owner
+    end
+end
+
+# Per-jurisdiction additive payoff representation:
+# U_k(x) = const_k + ∑_{i=1}^N lin[k][i] * x_i + ∑_{(a, b, q) in pair[k]} q * x_a * x_b
+# where every pair has a < b. Total social welfare W(x) = ∑_k U_k(x).
+struct _RegionalPayoffModel
+    K::Int
+    N::Int
+    consts::Vector{Float64}
+    lin::Vector{Vector{Float64}}
+    pairs::Vector{Dict{Tuple{Int, Int}, Float64}}
+end
+
+function _add_pair!(d::Dict{Tuple{Int, Int}, Float64}, i::Int, j::Int, coeff::Float64)
+    coeff == 0.0 && return nothing
+    a, b = i < j ? (i, j) : (j, i)
+    d[(a, b)] = get(d, (a, b), 0.0) + coeff
+    return nothing
+end
+
+function _compile_jurisdictional_payoffs(
+        prob::ConservationProblem,
+        K::Int,
+        owner::Vector{Int},
+        spillover_matrix::Union{Nothing, AbstractMatrix{<:Real}},
+        spillover_weight::Float64,
+        spillover_mode::Symbol,
+        shared_pool_benefit::Float64,
+        shared_pool_penalty::Float64,
+        cost_weight::Float64
+    )
+    N = n_units(prob)
+    consts = zeros(Float64, K)
+    lin = [zeros(Float64, N) for _ in 1:K]
+    pairs = [Dict{Tuple{Int, Int}, Float64}() for _ in 1:K]
+
+    # 1. Local biodiversity utility minus weighted cost
+    unit_val = Vector{Float64}(prob.representation * prob.feature_weights)
+    for i in 1:N
+        k = owner[i]
+        lin[k][i] += unit_val[i] - cost_weight * prob.costs[i]
+    end
+
+    # 2. Boundary penalty (shared border savings split equally across endpoints)
+    if prob.boundary_matrix !== nothing && prob.boundary_penalty > 0.0
+        B = prob.boundary_matrix
+        blm = prob.boundary_penalty
+        rows = rowvals(B)
+        vals = nonzeros(B)
+        for col in 1:N
+            for idx in nzrange(B, col)
+                row = rows[idx]
+                bik = vals[idx]
+                bik == 0.0 && continue
+                # Perimeter term -blm * bik * x_row for owner[row]
+                lin[owner[row]][row] -= blm * bik
+                if row < col
+                    # Shared border reduces total boundary by 2*bik*x_row*x_col:
+                    # +blm*bik*x_row*x_col benefit to each endpoint's jurisdiction
+                    _add_pair!(pairs[owner[row]], row, col, blm * bik)
+                    _add_pair!(pairs[owner[col]], row, col, blm * bik)
+                end
+            end
+        end
+    end
+
+    # 3. Connectivity penalty (unsigned or signed)
+    if prob.connectivity_penalty > 0.0
+        cpen = prob.connectivity_penalty
+        if prob.signed_connectivity !== nothing
+            scp = prob.signed_connectivity
+            if scp.positive_penalty > 0.0
+                Wp = scp.positive_weights
+                lp = cpen * scp.positive_penalty
+                rows = rowvals(Wp)
+                vals = nonzeros(Wp)
+                for col in 1:N
+                    for idx in nzrange(Wp, col)
+                        row = rows[idx]
+                        row == col && continue
+                        w = lp * vals[idx]
+                        w > 0.0 || continue
+                        if scp.asymmetric_positive
+                            # Downstream owner[col] bears -w * (x_col - x_row * x_col)
+                            lin[owner[col]][col] -= w
+                            _add_pair!(pairs[owner[col]], row, col, w)
+                        else
+                            # Symmetric beneficial corridor: split w * (x_row + x_col - 2 x_row x_col)
+                            lin[owner[row]][row] -= w
+                            lin[owner[col]][col] -= w
+                            _add_pair!(pairs[owner[row]], row, col, w)
+                            _add_pair!(pairs[owner[col]], row, col, w)
+                        end
+                    end
+                end
+            end
+            if scp.negative_penalty > 0.0
+                Wn = scp.negative_weights
+                ln = cpen * scp.negative_penalty
+                rows = rowvals(Wn)
+                vals = nonzeros(Wn)
+                for col in 1:N
+                    for idx in nzrange(Wn, col)
+                        row = rows[idx]
+                        row == col && continue
+                        w = ln * vals[idx]
+                        w > 0.0 || continue
+                        # Spillover/leakage from unit row into unit col penalises owner[col]
+                        _add_pair!(pairs[owner[col]], row, col, -w)
+                    end
+                end
+            end
+        elseif prob.connectivity_matrix !== nothing
+            W = prob.connectivity_matrix
+            rows = rowvals(W)
+            vals = nonzeros(W)
+            for col in 1:N
+                for idx in nzrange(W, col)
+                    row = rows[idx]
+                    row == col && continue
+                    w = cpen * vals[idx]
+                    w > 0.0 || continue
+                    lin[owner[col]][col] -= w
+                    _add_pair!(pairs[owner[col]], row, col, w)
+                end
+            end
+        end
+    end
+
+    # 4. Explicit cross-boundary spillover matrix S[i, j] (from unit i to unit j)
+    if spillover_matrix !== nothing && spillover_weight != 0.0
+        size(spillover_matrix) == (N, N) ||
+            throw(PlanSpecificationError("spillover_matrix must be $N × $N, got $(size(spillover_matrix))"))
+        S = SparseMatrixCSC{Float64, Int}(spillover_matrix)
+        rows = rowvals(S)
+        vals = nonzeros(S)
+        for col in 1:N
+            for idx in nzrange(S, col)
+                row = rows[idx]
+                row == col && continue
+                v = spillover_weight * vals[idx]
+                isfinite(v) || throw(ArgumentError("spillover_matrix entries must be finite"))
+                v == 0.0 && continue
+                owner[row] == owner[col] && continue
+                if spillover_mode === :synergy
+                    _add_pair!(pairs[owner[col]], row, col, v)
+                else # :public_good
+                    lin[owner[col]][row] += v
+                end
+            end
+        end
+    end
+
+    # 5. Shared-pool cross-jurisdiction externalities
+    if shared_pool_benefit != 0.0 || shared_pool_penalty != 0.0
+        inv_km1 = 1.0 / Float64(K - 1)
+        for i in 1:N
+            vi = unit_val[i]
+            oi = owner[i]
+            for k in 1:K
+                k == oi && continue
+                if shared_pool_benefit != 0.0
+                    # Protecting i provides +shared_pool_benefit * vi / (K - 1) to each neighbour
+                    lin[k][i] += shared_pool_benefit * vi * inv_km1
+                end
+                if shared_pool_penalty != 0.0
+                    # Leaving i unprotected imposes -shared_pool_penalty * vi / (K - 1) on each neighbour
+                    # = -pen * (1 - x_i) = -pen + pen * x_i
+                    p_share = shared_pool_penalty * vi * inv_km1
+                    consts[k] -= p_share
+                    lin[k][i] += p_share
+                end
+            end
+        end
+    end
+
+    return _RegionalPayoffModel(K, N, consts, lin, pairs)
+end
+
+function _eval_regional_payoffs(m::_RegionalPayoffModel, x::AbstractVector{Float64})
+    pay = Vector{Float64}(undef, m.K)
+    for k in 1:m.K
+        val = m.consts[k] + dot(m.lin[k], x)
+        for ((a, b), q) in m.pairs[k]
+            val += q * x[a] * x[b]
+        end
+        pay[k] = val
+    end
+    return pay
+end
+
+function _eval_cross_boundary_externality(
+        m::_RegionalPayoffModel,
+        owner::Vector{Int},
+        x::AbstractVector{Float64}
+    )
+    tot = 0.0
+    for k in 1:m.K
+        # Constant shift from shared-pool penalty + linear terms owned by other jurisdictions
+        tot += m.consts[k]
+        for i in 1:m.N
+            owner[i] == k && continue
+            tot += m.lin[k][i] * x[i]
+        end
+        for ((a, b), q) in m.pairs[k]
+            (owner[a] == k && owner[b] == k) && continue
+            tot += q * x[a] * x[b]
+        end
+    end
+    return tot
+end
+
+function _solve_binary_quad_max(
+        active::Vector{Int},
+        lin_coeff::Vector{Float64},
+        pair_terms::Vector{Tuple{Int, Int, Float64}},
+        prob::ConservationProblem,
+        budget_groups::Vector{Tuple{Vector{Int}, Float64}},
+        optimizer
+    )
+    n_act = length(active)
+    pos = Dict{Int, Int}(u => idx for (idx, u) in enumerate(active))
+
+    # Fixed statuses
+    fixed = Vector{Int}(undef, n_act) # -1 free, 0 locked_out, 1 locked_in
+    for (idx, u) in enumerate(active)
+        st = prob.status[u]
+        fixed[idx] = st === :locked_in ? 1 : (st === :locked_out ? 0 : -1)
+    end
+
+    if optimizer !== nothing
+        model = JuMP.Model(optimizer)
+        JuMP.set_silent(model)
+        x = JuMP.@variable(model, [1:n_act], Bin)
+        for idx in 1:n_act
+            if fixed[idx] == 1
+                JuMP.fix(x[idx], 1.0; force = true)
+            elseif fixed[idx] == 0
+                JuMP.fix(x[idx], 0.0; force = true)
+            end
+        end
+        for (grp_units, b_lim) in budget_groups
+            isfinite(b_lim) || continue
+            b_expr = JuMP.AffExpr(0.0)
+            for u in grp_units
+                haskey(pos, u) || continue
+                JuMP.add_to_expression!(b_expr, prob.costs[u], x[pos[u]])
+            end
+            JuMP.@constraint(model, b_expr <= b_lim)
+        end
+        obj = JuMP.AffExpr(0.0)
+        for idx in 1:n_act
+            c = lin_coeff[idx]
+            c == 0.0 && continue
+            JuMP.add_to_expression!(obj, c, x[idx])
+        end
+        if !isempty(pair_terms)
+            E = length(pair_terms)
+            z = JuMP.@variable(model, [1:E], lower_bound = 0.0, upper_bound = 1.0)
+            for (e, (ia, ib, q)) in enumerate(pair_terms)
+                JuMP.@constraint(model, z[e] <= x[ia])
+                JuMP.@constraint(model, z[e] <= x[ib])
+                JuMP.@constraint(model, z[e] >= x[ia] + x[ib] - 1.0)
+                JuMP.add_to_expression!(obj, q, z[e])
+            end
+        end
+        JuMP.@objective(model, Max, obj)
+        JuMP.optimize!(model)
+        st = JuMP.termination_status(model)
+        (st == _MOI.OPTIMAL || st == _MOI.TIME_LIMIT) && JuMP.has_values(model) ||
+            throw(InfeasiblePlanError(:infeasible, "jurisdictional subproblem infeasible (status = $st)"))
+        sol_local = Float64[JuMP.value(x[idx]) > 0.5 ? 1.0 : 0.0 for idx in 1:n_act]
+        return sol_local
+    end
+
+    # Solver-free exact enumeration for <= 14 free variables, else greedy + 1-opt polish
+    free_idx = Int[idx for idx in 1:n_act if fixed[idx] == -1]
+    n_free = length(free_idx)
+    grp_local = Tuple{Vector{Int}, Float64}[
+        (Int[pos[u] for u in grp_units if haskey(pos, u)], b_lim)
+            for (grp_units, b_lim) in budget_groups if isfinite(b_lim)
+    ]
+    costs_local = Float64[prob.costs[u] for u in active]
+
+    function eval_cand(v::Vector{Float64})
+        for (g_idxs, b_lim) in grp_local
+            c_sum = 0.0
+            for idx in g_idxs
+                c_sum += costs_local[idx] * v[idx]
+            end
+            c_sum <= b_lim + 1.0e-12 || return -Inf
+        end
+        val = 0.0
+        for idx in 1:n_act
+            val += lin_coeff[idx] * v[idx]
+        end
+        for (ia, ib, q) in pair_terms
+            val += q * v[ia] * v[ib]
+        end
+        return val
+    end
+
+    cand = Float64[fixed[idx] == 1 ? 1.0 : 0.0 for idx in 1:n_act]
+    if n_free <= 14
+        best_val = -Inf
+        best_x = copy(cand)
+        n_states = 1 << n_free
+        for mask in 0:(n_states - 1)
+            for b in 1:n_free
+                cand[free_idx[b]] = ((mask >> (b - 1)) & 1) == 1 ? 1.0 : 0.0
+            end
+            v = eval_cand(cand)
+            if v > best_val + 1.0e-12
+                best_val = v
+                copyto!(best_x, cand)
+            end
+        end
+        isfinite(best_val) || throw(InfeasiblePlanError(:infeasible, "no feasible regional selection within budget"))
+        return best_x
+    end
+
+    # Greedy construction + 1-opt improvement for larger solver-free problems
+    cur = copy(cand)
+    cur_val = eval_cand(cur)
+    isfinite(cur_val) || throw(InfeasiblePlanError(:infeasible, "locked-in units exceed regional budget"))
+    improved = true
+    while improved
+        improved = false
+        best_idx = 0
+        best_v = cur_val
+        for idx in free_idx
+            old = cur[idx]
+            cur[idx] = 1.0 - old
+            v = eval_cand(cur)
+            if v > best_v + 1.0e-10
+                best_v = v
+                best_idx = idx
+            end
+            cur[idx] = old
+        end
+        if best_idx > 0
+            cur[best_idx] = 1.0 - cur[best_idx]
+            cur_val = best_v
+            improved = true
+        end
+    end
+    return cur
+end
+
+function _best_response_jurisdiction(
+        k::Int,
+        x_other::Vector{Float64},
+        m::_RegionalPayoffModel,
+        partition::Vector{Vector{Int}},
+        prob::ConservationProblem,
+        budget_k::Float64,
+        optimizer
+    )
+    Ik = partition[k]
+    n_k = length(Ik)
+    pos = Dict{Int, Int}(u => idx for (idx, u) in enumerate(Ik))
+    lin_k = Float64[m.lin[k][u] for u in Ik]
+    pairs_k = Tuple{Int, Int, Float64}[]
+    for ((a, b), q) in m.pairs[k]
+        in_a = haskey(pos, a)
+        in_b = haskey(pos, b)
+        if in_a && in_b
+            push!(pairs_k, (pos[a], pos[b], q))
+        elseif in_a
+            lin_k[pos[a]] += q * x_other[b]
+        elseif in_b
+            lin_k[pos[b]] += q * x_other[a]
+        end
+    end
+    bg = Tuple{Vector{Int}, Float64}[(Ik, budget_k)]
+    return _solve_binary_quad_max(Ik, lin_k, pairs_k, prob, bg, optimizer)
+end
+
+function _poa_ratio(w_opt::Float64, w_eq::Float64)
+    if abs(w_opt - w_eq) <= 1.0e-10 * max(1.0, abs(w_opt))
+        return 1.0
+    elseif w_opt > 0.0 && w_eq > 0.0
+        return w_opt / w_eq
+    elseif w_opt > 0.0 && w_eq <= 0.0
+        return Inf
+    else
+        return NaN
+    end
+end
+
+"""
+    jurisdictional_region_game(prob::ConservationProblem,
+                               jurisdictions::AbstractVector;
+                               budgets = nothing,
+                               spillover_matrix = nothing,
+                               spillover_weight::Real = 1.0,
+                               spillover_mode::Symbol = :synergy,
+                               shared_pool_benefit::Real = 0.0,
+                               shared_pool_penalty::Real = 0.0,
+                               cost_weight::Real = 0.0,
+                               pool_budgets::Bool = false,
+                               optimizer = nothing,
+                               max_br_iters::Integer = 25,
+                               jurisdiction_names = nothing) -> JurisdictionalGameResult
+    jurisdictional_region_game(regions::AbstractVector{<:OpenConservationRegion},
+                               shared_edges = Any[];
+                               kwargs...) -> JurisdictionalGameResult
+
+Partition planning units across `K ≥ 2` jurisdictions with cross-boundary spillover,
+connectivity, boundary, or shared-pool externalities and compare:
+1. **Unilateral regional planning** (`unilateral_selection`): each jurisdiction `k`
+   independently maximises its own payoff assuming neighbours' choices are zero;
+2. **Non-cooperative Nash equilibrium** (`nash_selection`): iterated regional best responses
+   where each jurisdiction `k` maximises its own payoff `U_k(x_k, x_{-k})` taking other
+   jurisdictions' plans as given (ignoring externalities it imposes on neighbours);
+3. **Coordinated joint optimisation** (`coordinated_selection`): a joint planner maximises
+   total social welfare `W(x) = ∑_k U_k(x)` internalising all cross-boundary externalities.
+
+Computes `coordination_gap = max(0, W(x_coord) - W(x_nash))` and `price_of_anarchy =
+W(x_coord) / W(x_nash)`.
+
+`jurisdictions` may be either a length-`N` vector of jurisdiction labels/IDs or a vector of
+`K ≥ 2` disjoint planning-unit index vectors partitioning `1:N`. Pass any JuMP-compatible
+MILP `optimizer` (e.g. `HiGHS.Optimizer`) for provably optimal solves, or omit `optimizer`
+to use the built-in solver-free exact enumerator / local-search fallback.
+
+Keywords:
+- `budgets`: `nothing` (unconstrained), a scalar budget applied to each jurisdiction, or a
+  length-`K` vector of nonnegative regional budgets.
+- `spillover_matrix`: optional signed `N × N` cross-boundary externality matrix `S[i, j]`
+  from unit `i` to unit `j` (`owner[i] ≠ owner[j]`), weighted by `spillover_weight`.
+- `spillover_mode`: `:synergy` (`S[i, j] * x_i * x_j`, cross-border corridor synergy or
+  spillover penalty) or `:public_good` (`S[i, j] * x_i`, linear cross-border externality).
+- `shared_pool_benefit::Real = 0.0`: positive fraction of each protected unit's biodiversity
+  utility accruing as a transboundary public good to neighbouring jurisdictions.
+- `shared_pool_penalty::Real = 0.0`: degradation fraction imposed on neighbouring
+  jurisdictions when a unit is left unprotected.
+- `cost_weight::Real = 0.0`: linear weight on acquisition costs in each jurisdiction's
+  utility `u_i = ∑_j w_j R[i, j] - cost_weight * c_i`.
+- `pool_budgets::Bool = false`: if `true`, the coordinated planner pools regional budgets
+  (`∑ c_i x_i ≤ ∑ B_k`); if `false`, each jurisdiction keeps its own budget so the
+  coordination gap isolates pure externality coordination.
+"""
+function jurisdictional_region_game(
+        prob::ConservationProblem,
+        jurisdictions::AbstractVector;
+        budgets::Union{Nothing, Real, AbstractVector{<:Real}} = nothing,
+        spillover_matrix::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+        spillover_weight::Real = 1.0,
+        spillover_mode::Symbol = :synergy,
+        shared_pool_benefit::Real = 0.0,
+        shared_pool_penalty::Real = 0.0,
+        cost_weight::Real = 0.0,
+        pool_budgets::Bool = false,
+        optimizer = nothing,
+        max_br_iters::Integer = 25,
+        jurisdiction_names::Union{Nothing, AbstractVector} = nothing
+    )
+    prob.zones === nothing ||
+        throw(PlanSpecificationError("jurisdictional_region_game supports single-zone problems only"))
+    spillover_mode in (:synergy, :public_good) ||
+        throw(ArgumentError("spillover_mode must be :synergy or :public_good, got :$spillover_mode"))
+    max_br_iters >= 1 || throw(ArgumentError("max_br_iters must be >= 1, got $max_br_iters"))
+    sw = Float64(spillover_weight)
+    spb = Float64(shared_pool_benefit)
+    spp = Float64(shared_pool_penalty)
+    cw = Float64(cost_weight)
+    (isfinite(sw) && isfinite(spb) && isfinite(spp) && isfinite(cw)) ||
+        throw(ArgumentError("spillover_weight, shared_pool_benefit, shared_pool_penalty, and cost_weight must be finite"))
+    (spb >= 0.0 && spp >= 0.0 && cw >= 0.0) ||
+        throw(ArgumentError("shared_pool_benefit, shared_pool_penalty, and cost_weight must be nonnegative"))
+
+    N = n_units(prob)
+    K, jnames, partition, owner = _parse_jurisdictions(N, jurisdictions, jurisdiction_names)
+
+    b_vec = if budgets === nothing
+        fill(Inf, K)
+    elseif budgets isa Real
+        bf = Float64(budgets)
+        (bf >= 0.0) || throw(ArgumentError("budget must be nonnegative, got $budgets"))
+        fill(bf, K)
+    else
+        length(budgets) == K ||
+            throw(PlanSpecificationError("budgets length ($(length(budgets))) must match K = $K"))
+        out = Float64[Float64(b) for b in budgets]
+        all(b -> !isnan(b) && b >= 0.0, out) ||
+            throw(ArgumentError("budgets entries must be nonnegative"))
+        out
+    end
+
+    pay_model = _compile_jurisdictional_payoffs(
+        prob, K, owner, spillover_matrix, sw, spillover_mode, spb, spp, cw
+    )
+
+    # 1. Unilateral regional plans (each jurisdiction plans assuming x_{-k} = 0)
+    x_zero = zeros(Float64, N)
+    x_unil = zeros(Float64, N)
+    for k in 1:K
+        xk = _best_response_jurisdiction(
+            k, x_zero, pay_model, partition, prob, b_vec[k], optimizer
+        )
+        for (idx, u) in enumerate(partition[k])
+            x_unil[u] = xk[idx]
+        end
+    end
+
+    # 2. Iterated best-response dynamics -> pure-strategy Nash equilibrium
+    x_nash = copy(x_unil)
+    converged = false
+    iters = 0
+    for it in 1:Int(max_br_iters)
+        iters = it
+        changed = false
+        for k in 1:K
+            cur_pay = _eval_regional_payoffs(pay_model, x_nash)[k]
+            xk_new = _best_response_jurisdiction(
+                k, x_nash, pay_model, partition, prob, b_vec[k], optimizer
+            )
+            x_trial = copy(x_nash)
+            for (idx, u) in enumerate(partition[k])
+                x_trial[u] = xk_new[idx]
+            end
+            new_pay = _eval_regional_payoffs(pay_model, x_trial)[k]
+            if new_pay > cur_pay + 1.0e-9
+                copyto!(x_nash, x_trial)
+                changed = true
+            end
+        end
+        if !changed
+            converged = true
+            break
+        end
+    end
+
+    # 3. Coordinated joint social optimisation: max_x ∑_k U_k(x)
+    tot_lin = zeros(Float64, N)
+    tot_pairs_dict = Dict{Tuple{Int, Int}, Float64}()
+    for k in 1:K
+        tot_lin .+= pay_model.lin[k]
+        for ((a, b), q) in pay_model.pairs[k]
+            tot_pairs_dict[(a, b)] = get(tot_pairs_dict, (a, b), 0.0) + q
+        end
+    end
+    tot_pairs = Tuple{Int, Int, Float64}[
+        (a, b, q) for ((a, b), q) in tot_pairs_dict if abs(q) > 0.0
+    ]
+    coord_budgets = if pool_budgets
+        all(isfinite, b_vec) ? Tuple{Vector{Int}, Float64}[(collect(1:N), sum(b_vec))] :
+            Tuple{Vector{Int}, Float64}[]
+    else
+        Tuple{Vector{Int}, Float64}[(partition[k], b_vec[k]) for k in 1:K if isfinite(b_vec[k])]
+    end
+    x_coord = _solve_binary_quad_max(
+        collect(1:N), tot_lin, tot_pairs, prob, coord_budgets, optimizer
+    )
+
+    # Evaluate realised payoffs, welfare, gaps, and PoA
+    pay_unil = _eval_regional_payoffs(pay_model, x_unil)
+    pay_nash = _eval_regional_payoffs(pay_model, x_nash)
+    pay_coord = _eval_regional_payoffs(pay_model, x_coord)
+    w_unil = sum(pay_unil)
+    w_nash = sum(pay_nash)
+    w_coord = sum(pay_coord)
+
+    # If solver-free heuristic missed Nash or Unilateral welfare, take the best feasible
+    if optimizer === nothing
+        if w_nash > w_coord + 1.0e-9
+            x_coord = copy(x_nash)
+            pay_coord = copy(pay_nash)
+            w_coord = w_nash
+        end
+        if w_unil > w_coord + 1.0e-9
+            x_coord = copy(x_unil)
+            pay_coord = copy(pay_unil)
+            w_coord = w_unil
+        end
+    end
+
+    gap = max(0.0, w_coord - w_nash)
+    ugap = max(0.0, w_coord - w_unil)
+    poa = _poa_ratio(w_coord, w_nash)
+    upoa = _poa_ratio(w_coord, w_unil)
+
+    ext_summary = (;
+        unilateral = _eval_cross_boundary_externality(pay_model, owner, x_unil),
+        nash = _eval_cross_boundary_externality(pay_model, owner, x_nash),
+        coordinated = _eval_cross_boundary_externality(pay_model, owner, x_coord),
+    )
+
+    return JurisdictionalGameResult(
+        K, jnames, partition, x_unil, x_nash, x_coord,
+        pay_unil, pay_nash, pay_coord,
+        w_unil, w_nash, w_coord, gap, ugap, poa, upoa,
+        converged, iters, ext_summary
+    )
+end
+
+function jurisdictional_region_game(
+        regions::AbstractVector{<:OpenConservationRegion},
+        shared_edges::AbstractVector = Any[];
+        kwargs...
+    )
+    K = length(regions)
+    K >= 2 || throw(PlanSpecificationError("jurisdictional_region_game requires at least 2 OpenConservationRegions, got $K"))
+    reg_names = Symbol[r.name for r in regions]
+    # Sequentially glue all regions into one joint OpenConservationRegion
+    cur = regions[1]
+    offsets = Int[0]
+    for k in 2:K
+        push!(offsets, n_units(cur.problem))
+        edges_k = k == 2 ? shared_edges : Any[]
+        cur = glue_regions(cur, regions[k], edges_k; name = Symbol(cur.name, :_, regions[k].name))
+    end
+    partition = Vector{Vector{Int}}(undef, K)
+    for k in 1:K
+        nk = n_units(regions[k].problem)
+        partition[k] = collect((offsets[k] + 1):(offsets[k] + nk))
+    end
+    return jurisdictional_region_game(
+        cur.problem, partition;
+        jurisdiction_names = reg_names,
+        kwargs...
+    )
+end
